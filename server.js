@@ -1,0 +1,196 @@
+const express = require('express');
+const mysql = require('mysql2');
+const cors = require('cors');
+require('dotenv').config();
+const API_URL = 'http://localhost:3000';
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+// Pripojenie k tvojej MySQL na freesqldatabase.com
+// Hodnoty sa načítajú bezpečne zo skrytých systémových premenných (Environment Variables) na Renderi
+const db = mysql.createPool({
+  host: process.env.DB_HOST,      
+  user: process.env.DB_USER,      
+  password: process.env.DB_PASSWORD,  
+  database: process.env.DB_NAME,  
+  port: 3306,
+  waitForConnections: true,
+  connectionLimit: 10
+});
+
+const emailRateLimits = new Map();
+
+function allowEmailRequest(key, limit, windowMs) {
+  const now = Date.now();
+  const current = emailRateLimits.get(key);
+  if (!current || now - current.startedAt >= windowMs) {
+    emailRateLimits.set(key, { startedAt: now, count: 1 });
+    return true;
+  }
+  if (current.count >= limit) return false;
+  current.count++;
+  return true;
+}
+
+async function forwardEmailAction(action, data) {
+  const scriptUrl = process.env.GOOGLE_APPS_SCRIPT_URL;
+  const sharedSecret = process.env.GOOGLE_APPS_SCRIPT_SECRET;
+  if (!scriptUrl || !sharedSecret) {
+    const error = new Error('E-mailová služba nie je nakonfigurovaná.');
+    error.status = 503;
+    throw error;
+  }
+
+  const response = await fetch(scriptUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, ...data, secret: sharedSecret })
+  });
+  const result = await response.json();
+  if (!response.ok || !result.success) {
+    const error = new Error(result.error || 'E-mail sa nepodarilo spracovať.');
+    error.status = action === 'verifyCode' ? 400 : 502;
+    throw error;
+  }
+  return result;
+}
+
+function handleEmailError(res, error) {
+  console.error('Email service request failed:', error.message);
+  res.status(error.status || 502).json({ success: false, error: error.message });
+}
+
+app.post('/api/email/verification', async (req, res) => {
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const ip = req.ip || 'unknown';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ success: false, error: 'Zadajte platnú e-mailovú adresu.' });
+  }
+  if (!allowEmailRequest(`verify-ip:${ip}`, 10, 60 * 60 * 1000) ||
+      !allowEmailRequest(`verify-email:${email}`, 3, 60 * 60 * 1000)) {
+    return res.status(429).json({ success: false, error: 'Príliš veľa žiadostí. Skúste to neskôr.' });
+  }
+  try {
+    await forwardEmailAction('sendVerification', { email });
+    res.json({ success: true });
+  } catch (error) {
+    handleEmailError(res, error);
+  }
+});
+
+app.post('/api/email/verify-code', async (req, res) => {
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const code = String(req.body.code || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^[0-9]{6}$/.test(code)) {
+    return res.status(400).json({ success: false, error: 'E-mail alebo overovací kód nie je platný.' });
+  }
+  try {
+    const result = await forwardEmailAction('verifyCode', { email, code });
+    res.json({ success: true, verified: result.verified });
+  } catch (error) {
+    handleEmailError(res, error);
+  }
+});
+
+app.post('/api/email/reminder', async (req, res) => {
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const date = String(req.body.date || '');
+  const title = String(req.body.title || '').trim().slice(0, 200);
+  const ip = req.ip || 'unknown';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) || !title) {
+    return res.status(400).json({ success: false, error: 'Údaje pripomienky nie sú platné.' });
+  }
+  if (!allowEmailRequest(`reminder-ip:${ip}`, 20, 24 * 60 * 60 * 1000) ||
+      !allowEmailRequest(`reminder-email:${email}`, 5, 24 * 60 * 60 * 1000)) {
+    return res.status(429).json({ success: false, error: 'Denný limit pripomienok bol dosiahnutý.' });
+  }
+  try {
+    await forwardEmailAction('scheduleReminder', { email, date, title });
+    res.json({ success: true });
+  } catch (error) {
+    handleEmailError(res, error);
+  }
+});
+
+// Endpoint pre registráciu nového používateľa
+app.post('/api/register', (req, res) => {
+  const { email, name, password_hash } = req.body;
+  const query = 'INSERT INTO users (email, name, password_hash) VALUES (?, ?, ?)';
+  
+  db.execute(query, [email, name, password_hash], (err, results) => {
+    if (err) {
+      if (err.code === 'ER_DUP_ENTRY') {
+        return res.status(400).json({ error: 'Email už existuje.' });
+      }
+      return res.status(500).json({ error: err.message });
+    }
+    res.json({ success: true, user: { email, name, pfp: 'assets/no_pfp.png', sfx: true } });
+  });
+});
+
+// Endpoint pre prihlásenie
+app.post('/api/login', (req, res) => {
+  const { email, password_hash } = req.body;
+  const query = 'SELECT * FROM users WHERE email = ?';
+
+  db.execute(query, [email], (err, results) => {
+    if (err) return res.status(500).json({ error: err.message });
+    if (results.length === 0) return res.status(404).json({ error: 'Užívateľ neexistuje.' });
+
+    const user = results[0];
+    if (user.password_hash !== password_hash) {
+      return res.status(401).json({ error: 'Nesprávne heslo.' });
+    }
+
+    res.json({ success: true, user: { email: user.email, name: user.name, pfp: user.pfp, sfx: !!user.sfx } });
+  });
+});
+
+// Endpoint pre načítanie eventov
+app.get('/api/events', (req, res) => {
+  db.query('SELECT * FROM events', (err, results) => {
+    if (err) return res.status(500).json({ error: err.message });
+    
+    const eventsObj = {};
+    results.forEach(row => {
+      const dateStr = new Date(row.event_date).toISOString().split('T')[0];
+      eventsObj[dateStr] = {
+        tag: row.tag,
+        title: row.title,
+        desc: row.description,
+        ownerEmail: row.owner_email,
+        ownerName: row.owner_name,
+        ownerPfp: row.owner_pfp,
+        viewers: [] 
+      };
+    });
+    res.json(eventsObj);
+  });
+});
+
+// Endpoint pre pridanie eventu
+app.post('/api/events', (req, res) => {
+  const { date, tag, title, desc, ownerEmail, ownerName, ownerPfp } = req.body;
+  const query = 'REPLACE INTO events (event_date, tag, title, description, owner_email, owner_name, owner_pfp) VALUES (?, ?, ?, ?, ?, ?, ?)';
+
+  db.execute(query, [date, tag, title, desc, ownerEmail, ownerName, ownerPfp], (err) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json({ success: true });
+  });
+});
+
+// Endpoint pre zmazanie eventu
+app.delete('/api/events/:date', (req, res) => {
+  const { date } = req.params;
+  db.execute('DELETE FROM events WHERE event_date = ?', [date], (err) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json({ success: true });
+  });
+});
+
+// Port, na ktorom pobeží server (Render si ho pridelí sám, lokálne pobeží na 3000)
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => console.log(`Server beží na porte ${PORT}`));

@@ -1,95 +1,200 @@
 <!DOCTYPE html>
 <html lang="sk">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>EVENTY</title>
-
-    <link rel="stylesheet" href="style.css">
-</head>
-
-<body>
-
-<!-- Dynamický kontajner pre 50+ bublín -->
-<div id="bubble-container"></div>
-
-<!-- PAGE 1: Login Menu -->
-<div id="welcome-screen" class="page active">
-  <div class="menu auth-menu">
-    <div class="title" id="auth-title">PRIHLÁSENIE</div>
-    <form id="login-form" class="auth-form">
-      <input id="login-email" type="text" inputmode="email" autocomplete="email" placeholder="Email" required>
-      <input id="login-password" type="password" placeholder="Heslo" required>
-      <input id="auth-name" class="hidden" type="text" placeholder="Meno" required>
-      <button id="auth-submit-btn" type="submit">Prihlásiť sa</button>
-    </form>
-    <div class="auth-links">
-      <button type="button" class="text-link" id="forgot-password-link">Zabudnuté heslo?</button>
-      <button type="button" class="text-link" id="signup-link">Nemáte účet?</button>
-    </div>
-    <p id="auth-message" class="auth-message">Prihláste sa a pokračujte.</p>
-  </div>
-</div>
-
-<!-- PAGE 2: Events Screen (Dynamic Calendar) -->
-<div id="events-screen" class="page">
-  <button id="add-event-btn" class="add-event-btn" type="button">+ ADD EVENT</button>
-  <div class="menu calendar-menu">
-    <!-- Header with Nav Controls and Predictive Badges -->
-    <div class="calendar-header">
-      
-      <!-- Left Controls (Prev) -->
-      <div class="nav-control-group">
-        <div id="prev-month-badge" class="event-badge hidden">0</div>
-        <button id="prev-month-btn" class="nav-arrow">&lt;</button>
+   <head>
+      <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">      <title>Eventy</title>
+      <link rel="stylesheet" href="style.css">
+      <link rel="icon" type="image/png" href="/assets/calendar.png">
+   </head>
+   <body>
+      <div id="bubble-container"></div>
+      <!-- LOGIN -->
+      <div id="welcome-screen" class="page active">
+         <div class="menu auth-menu">
+            <div class="title" id="auth-title">
+               PRIHLÁSENIE
+            </div>
+            <form id="login-form" class="auth-form">
+               <input 
+                  id="login-email"
+                  type="text"
+                  inputmode="email"
+                  autocomplete="email"
+                  placeholder="Email"
+                  required>
+               <input 
+                  id="login-password"
+                  type="password"
+                  placeholder="Heslo"
+                  required>
+               <input 
+                  id="auth-name"
+                  class="hidden"
+                  type="text"
+                  placeholder="Meno">
+               <input
+                  id="verification-code"
+                  class="hidden"
+                  type="text"
+                  inputmode="numeric"
+                  autocomplete="one-time-code"
+                  maxlength="6"
+                  placeholder="6-miestny overovací kód">
+               <button id="auth-submit-btn" type="submit">
+               Prihlásiť sa
+               </button>
+            </form>
+            <div class="auth-links">
+               <button 
+                  type="button"
+                  class="text-link"
+                  id="forgot-password-link">
+               Zabudnuté heslo?
+               </button>
+               <button 
+                  type="button"
+                  class="text-link"
+                  id="signup-link">
+               Nemáte účet?
+               </button>
+            </div>
+            <p id="auth-message" class="auth-message">
+               Prihláste sa a pokračujte.
+            </p>
+         </div>
       </div>
-      
-      <!-- Center Title -->
-      <div class="title" id="calendar-month-title">MESIAC</div>
-      
-      <!-- Right Controls (Next) -->
-      <div class="nav-control-group">
-        <div id="next-month-badge" class="event-badge hidden">0</div>
-        <button id="next-month-btn" class="nav-arrow">&gt;</button>
+      <!-- KALENDÁR -->
+      <div id="events-screen" class="page">
+         <div class="menu calendar-menu">
+            <div class="calendar-header">
+               <div class="nav-control-group">
+                  <div id="prev-month-badge" class="event-badge hidden">
+                     0
+                  </div>
+                  <button id="prev-month-btn" class="nav-arrow">
+                  &lt;
+                  </button>
+               </div>
+               <div class="title" id="calendar-month-title">
+                  MESIAC
+               </div>
+               <div class="nav-control-group">
+                  <div id="next-month-badge" class="event-badge hidden">
+                     0
+                  </div>
+                  <button id="next-month-btn" class="nav-arrow">
+                  &gt;
+                  </button>
+               </div>
+            </div>
+            <div 
+               id="calendar-grid-target"
+               class="calendar-grid"></div>
+         </div>
       </div>
-      
-    </div>
-    
-    <!-- Calendar Grid Container -->
-    <div class="calendar-grid" id="calendar-grid-target">
-      <!-- Weekday headers and day tiles are automatically injected here by JS -->
-    </div>
-
-    <button data-page="welcome-screen">Späť</button>
-  </div>
-</div>
-
-<!-- PAGE 3: Event Detail Screen -->
-<div id="detail-screen" class="page">
-  <div class="menu">
-    <div class="title" id="dynamic-title">INFO</div>
-    <p id="dynamic-desc" style="color: #fff; text-align: center; margin-bottom: 30px; line-height: 1.5;"></p>
-    <button data-page="events-screen">Späť na kalendár</button>
-  </div>
-</div>
-
-<div id="event-modal" class="modal hidden">
-  <div class="modal-card">
-    <div class="title" style="font-size: 24px; margin-bottom: 18px;">PRIDAŤ UDALOSŤ</div>
-    <form id="add-event-form" class="auth-form">
-      <input id="event-date" type="date" required>
-      <input id="event-tag" type="text" placeholder="Tag udalosti" required>
-      <input id="event-title" type="text" placeholder="Názov udalosti" required>
-      <textarea id="event-desc" rows="4" placeholder="Popis udalosti"></textarea>
-      <div class="modal-actions">
-        <button type="submit">Uložiť</button>
-        <button type="button" id="cancel-event-btn" class="secondary-btn">Zrušiť</button>
+      <!-- DETAIL EVENTU -->
+      <div id="detail-screen" class="page">
+         <div class="menu">
+            <div class="title" id="dynamic-title">
+               INFO
+            </div>
+            <div id="dynamic-events-list">
+               <!-- JS sem vloží eventy -->
+            </div>
+            <div class="detail-buttons">
+              <button id="add-event-from-detail-btn">Pridať event na tento deň</button>
+              <button data-page="events-screen">Späť na kalendár</button>
+          </div>
+        </div>
       </div>
-      <p id="event-form-message" class="form-message"></p>
-    </form>
-  </div>
-</div>
-
-<script src="script.js"></script>
-</body>
+      <!-- PRIDAŤ EVENT -->
+      <div id="event-modal" class="modal hidden">
+         <div class="modal-card">
+            <div class="title" style="font-size:24px;margin-bottom:18px">PRIDAŤ EVENT</div>
+            <form id="add-event-form" class="auth-form">
+               <input
+                  id="event-date"
+                  type="date"
+                  required>
+               <input
+                  id="event-tag"
+                  type="text"
+                  placeholder="Meno na kalendári"
+                  required>
+               <input
+                  id="event-title"
+                  type="text"
+                  placeholder="Názov"
+                  required>
+               <textarea
+                  id="event-desc"
+                  rows="4"
+                  placeholder="Popis"></textarea>
+               <div class="modal-actions">
+                  <button type="submit">Uložiť</button>
+                  <button type="button" id="cancel-event-btn" class="secondary-btn">Zrušiť</button>
+               </div>
+               <p 
+                  id="event-form-message"
+                  class="form-message"></p>
+            </form>
+         </div>
+      </div>
+      <!-- ACCOUNT -->
+      <div id="account-menu" class="account-menu hidden">
+         <img 
+            id="profile-picture"
+            src="assets/no_pfp.png">
+         <div>
+            <b id="account-name">
+            Meno
+            </b>
+            <button id="settings-btn">
+            ⚙ Nastavenia
+            </button>
+         </div>
+      </div>
+      <!-- SETTINGS -->
+      <div id="settings-modal" class="modal hidden">
+         <div class="modal-card">
+            <div class="title" style="font-size:24px">
+               NASTAVENIA
+            </div>
+            <label>
+            SFX:
+            <input 
+               id="sfx-toggle"
+               type="checkbox"
+               checked>
+            </label>
+            <h3>
+               Theme
+            </h3>
+            <input
+               id="theme-picker"
+               type="color"
+               value="#ff2038">
+            <button id="logout-btn">
+            Odhlásiť sa
+            </button>
+            <button 
+               id="delete-account-btn"
+               class="delete-event-btn">
+            <img src="assets/trash_can_icon.png">
+            </button>
+         </div>
+      </div>
+      <!-- AUDIO -->
+      <audio 
+         id="hover-sound"
+         src="assets/double_fast.mp3"></audio>
+      <audio 
+         id="click-sound"
+         src="assets/triple.mp3"></audio>
+      <audio 
+         id="delete-sound"
+         src="assets/single.mp3"></audio>
+      <script>window.EVENTY_API_BASE_URL = window.EVENTY_API_BASE_URL || "http://localhost:3000";</script>
+      <script src="script.js"></script>
+   </body>
 </html>
