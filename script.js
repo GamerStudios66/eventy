@@ -47,12 +47,10 @@ document.addEventListener("click", e => {
 // STORAGE
 // ===============================
 const storageKeys = {
-    users: "eventy-users-v1",
     currentUser: "eventy-current-user-v1",
     events: "eventy-events-v1"
 };
 let eventsDatabase = structuredClone(defaultEventsDatabase);
-let users = [];
 let currentUser = null;
 let isAdmin = false;
 
@@ -60,13 +58,6 @@ function saveEvents() {
     localStorage.setItem(
         storageKeys.events,
         JSON.stringify(eventsDatabase)
-    );
-}
-
-function saveUsers() {
-    localStorage.setItem(
-        storageKeys.users,
-        JSON.stringify(users)
     );
 }
 
@@ -98,26 +89,10 @@ function loadPersistedData() {
         console.log(e);
     }
     try {
-        users = JSON.parse(localStorage.getItem(storageKeys.users)) || [];
-    } catch {
-        users = [];
-    }
-    try {
         currentUser = JSON.parse(localStorage.getItem(storageKeys.currentUser));
     } catch {
         currentUser = null;
     }
-}
-
-// ===============================
-// PASSWORD HASH
-// ===============================
-async function hashPassword(password) {
-    const data = new TextEncoder().encode(password);
-    const digest = await crypto.subtle.digest("SHA-256", data);
-    return Array.from(new Uint8Array(digest))
-        .map(b => b.toString(16).padStart(2, "0"))
-        .join("");
 }
 
 // ===============================
@@ -163,7 +138,7 @@ let authMode = "login";
 let verificationRequested = false;
 const emailApiBaseUrl = window.EVENTY_API_BASE_URL || "http://localhost:3000";
 
-async function callEmailApi(path, payload) {
+async function callApi(path, payload) {
     const response = await fetch(`${emailApiBaseUrl}${path}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -212,6 +187,7 @@ function setAuthMode(mode) {
 }
 
 document.getElementById("signup-link").onclick = () => {
+    if (document.getElementById("auth-submit-btn").disabled) return;
     setAuthMode(authMode === "signup" ? "login" : "signup");
 };
 
@@ -230,7 +206,7 @@ document.getElementById("login-form").addEventListener("submit", async e => {
 
     try {
         const email = document.getElementById("login-email").value.trim().toLowerCase();
-        const password = document.getElementById("login-password").value.trim();
+        const password = document.getElementById("login-password").value;
         const name = document.getElementById("auth-name").value.trim();
         const message = document.getElementById("auth-message");
 
@@ -243,13 +219,13 @@ document.getElementById("login-form").addEventListener("submit", async e => {
                 message.innerText = "Zadajte platnú e-mailovú adresu.";
                 return;
             }
-            if (users.some(u => u.email === email)) {
-                message.innerText = "Tento účet už existuje.";
+            if (password.length < 8) {
+                message.innerText = "Heslo musí mať aspoň 8 znakov.";
                 return;
             }
             if (!verificationRequested) {
                 try {
-                    await callEmailApi("/api/email/verification", { email });
+                    await callApi("/api/email/verification", { email });
                     verificationRequested = true;
                     const verificationCode = document.getElementById("verification-code");
                     verificationCode.classList.remove("hidden");
@@ -268,38 +244,26 @@ document.getElementById("login-form").addEventListener("submit", async e => {
                 return;
             }
             try {
-                await callEmailApi("/api/email/verify-code", { email, code });
+                const result = await callApi("/api/register", { email, name, password, code });
+                currentUser = result.user;
+                updateAccountMenu();
+                saveCurrentUser();
+                switchPage("events-screen");
             } catch (error) {
                 message.innerText = error.message;
-                return;
             }
-            users.push({
-                email,
-                name,
-                passwordHash: await hashPassword(password)
-            });
-            saveUsers();
-            currentUser = { email, name };
+            return;
+        }
+
+        try {
+            const result = await callApi("/api/login", { email, password });
+            currentUser = result.user;
             updateAccountMenu();
             saveCurrentUser();
             switchPage("events-screen");
-            return;
+        } catch (error) {
+            message.innerText = error.message;
         }
-
-        const user = users.find(u => u.email === email);
-        if (!user) {
-            message.innerText = "Účet neexistuje.";
-            return;
-        }
-        if (user.passwordHash !== await hashPassword(password)) {
-            message.innerText = "Nesprávne heslo.";
-            return;
-        }
-
-        currentUser = { email, name: user.name };
-        updateAccountMenu();
-        saveCurrentUser();
-        switchPage("events-screen");
     } finally {
         if (isSignup) {
             submitButton.disabled = false;
@@ -530,7 +494,7 @@ document.getElementById("add-event-form").onsubmit = e => {
     eventsDatabase[date].push(event);
     saveEvents();
     if (currentUser && currentUser.email) {
-        callEmailApi("/api/email/reminder", {
+        callApi("/api/email/reminder", {
             email: currentUser.email,
             date,
             title: event.title
@@ -579,11 +543,17 @@ document.getElementById("logout-btn").onclick = () => {
     location.reload();
 };
 
-document.getElementById("delete-account-btn").onclick = () => {
+document.getElementById("delete-account-btn").onclick = async () => {
     if (!currentUser) return;
     if (confirm("Naozaj vymazať účet?")) {
-        users = users.filter(u => u.email !== currentUser.email);
-        saveUsers();
+        const password = prompt("Zadajte heslo na potvrdenie odstránenia účtu:");
+        if (!password) return;
+        try {
+            await callApi("/api/account/delete", { email: currentUser.email, password });
+        } catch (error) {
+            alert(error.message);
+            return;
+        }
         currentUser = null;
         saveCurrentUser();
         location.reload();

@@ -1,11 +1,19 @@
 const express = require('express');
 const mysql = require('mysql2');
 const cors = require('cors');
+const crypto = require('node:crypto');
+const { promisify } = require('node:util');
 require('dotenv').config();
-const API_URL = 'http://localhost:3000';
+const scrypt = promisify(crypto.scrypt);
 
 const app = express();
-app.use(cors());
+const allowedOrigins = (process.env.FRONTEND_ORIGINS || 'http://localhost:8000,http://127.0.0.1:8000')
+  .split(',')
+  .map(origin => origin.trim())
+  .filter(Boolean);
+app.use(cors({
+  origin: (origin, callback) => callback(null, !origin || allowedOrigins.includes(origin))
+}));
 app.use(express.json());
 
 // Pripojenie k tvojej MySQL na freesqldatabase.com
@@ -15,10 +23,29 @@ const db = mysql.createPool({
   user: process.env.DB_USER,      
   password: process.env.DB_PASSWORD,  
   database: process.env.DB_NAME,  
-  port: 3306,
+  port: Number(process.env.DB_PORT || 3306),
   waitForConnections: true,
   connectionLimit: 10
 });
+
+function databaseIsConfigured() {
+  return ['DB_HOST', 'DB_USER', 'DB_PASSWORD', 'DB_NAME']
+    .every(key => Boolean(process.env[key]));
+}
+
+async function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derivedKey = await scrypt(password, salt, 64);
+  return `scrypt$${salt}$${derivedKey.toString('hex')}`;
+}
+
+async function verifyPassword(password, storedHash) {
+  const [algorithm, salt, hash] = String(storedHash || '').split('$');
+  if (algorithm !== 'scrypt' || !salt || !hash || !/^[a-f0-9]{128}$/i.test(hash)) return false;
+  const expected = Buffer.from(hash, 'hex');
+  const actual = await scrypt(password, salt, expected.length);
+  return crypto.timingSafeEqual(expected, actual);
+}
 
 const emailRateLimits = new Map();
 
@@ -65,6 +92,9 @@ function handleEmailError(res, error) {
 app.post('/api/email/verification', async (req, res) => {
   const email = String(req.body.email || '').trim().toLowerCase();
   const ip = req.ip || 'unknown';
+  if (!databaseIsConfigured()) {
+    return res.status(503).json({ success: false, error: 'Databáza nie je nakonfigurovaná.' });
+  }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return res.status(400).json({ success: false, error: 'Zadajte platnú e-mailovú adresu.' });
   }
@@ -116,37 +146,97 @@ app.post('/api/email/reminder', async (req, res) => {
 });
 
 // Endpoint pre registráciu nového používateľa
-app.post('/api/register', (req, res) => {
-  const { email, name, password_hash } = req.body;
-  const query = 'INSERT INTO users (email, name, password_hash) VALUES (?, ?, ?)';
-  
-  db.execute(query, [email, name, password_hash], (err, results) => {
-    if (err) {
-      if (err.code === 'ER_DUP_ENTRY') {
-        return res.status(400).json({ error: 'Email už existuje.' });
-      }
-      return res.status(500).json({ error: err.message });
+app.post('/api/register', async (req, res) => {
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const name = String(req.body.name || '').trim();
+  const password = String(req.body.password || '');
+  const code = String(req.body.code || '').trim();
+  if (!databaseIsConfigured()) {
+    return res.status(503).json({ success: false, error: 'Databáza nie je nakonfigurovaná.' });
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 191 || !name || name.length > 100) {
+    return res.status(400).json({ success: false, error: 'Zadajte platný e-mail a meno.' });
+  }
+  if (password.length < 8 || password.length > 128 || !/^[0-9]{6}$/.test(code)) {
+    return res.status(400).json({ success: false, error: 'Heslo musí mať 8 až 128 znakov a kód musí mať 6 číslic.' });
+  }
+
+  try {
+    await forwardEmailAction('verifyCode', { email, code });
+    const passwordHash = await hashPassword(password);
+    await db.promise().execute(
+      'INSERT INTO users (email, name, password_hash) VALUES (?, ?, ?)',
+      [email, name, passwordHash]
+    );
+    res.json({
+      success: true,
+      user: { email, name, pfp: 'assets/no_pfp.png', sfx: true }
+    });
+  } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({ success: false, error: 'Tento účet už existuje.' });
     }
-    res.json({ success: true, user: { email, name, pfp: 'assets/no_pfp.png', sfx: true } });
-  });
+    console.error('Account registration failed:', error.message);
+    res.status(error.status || 500).json({
+      success: false,
+      error: error.status ? error.message : 'Účet sa nepodarilo uložiť. Skontrolujte databázu.'
+    });
+  }
 });
 
 // Endpoint pre prihlásenie
-app.post('/api/login', (req, res) => {
-  const { email, password_hash } = req.body;
-  const query = 'SELECT * FROM users WHERE email = ?';
+app.post('/api/login', async (req, res) => {
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const password = String(req.body.password || '');
+  if (!databaseIsConfigured()) {
+    return res.status(503).json({ success: false, error: 'Databáza nie je nakonfigurovaná.' });
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !password) {
+    return res.status(400).json({ success: false, error: 'Zadajte e-mail a heslo.' });
+  }
 
-  db.execute(query, [email], (err, results) => {
-    if (err) return res.status(500).json({ error: err.message });
-    if (results.length === 0) return res.status(404).json({ error: 'Užívateľ neexistuje.' });
-
-    const user = results[0];
-    if (user.password_hash !== password_hash) {
-      return res.status(401).json({ error: 'Nesprávne heslo.' });
+  try {
+    const [rows] = await db.promise().execute(
+      'SELECT email, name, password_hash FROM users WHERE email = ? LIMIT 1',
+      [email]
+    );
+    if (!rows.length || !(await verifyPassword(password, rows[0].password_hash))) {
+      return res.status(401).json({ success: false, error: 'Nesprávny e-mail alebo heslo.' });
     }
+    res.json({
+      success: true,
+      user: { email: rows[0].email, name: rows[0].name, pfp: 'assets/no_pfp.png', sfx: true }
+    });
+  } catch (error) {
+    console.error('Account login failed:', error.message);
+    res.status(500).json({ success: false, error: 'Prihlásenie sa nepodarilo. Skontrolujte databázu.' });
+  }
+});
 
-    res.json({ success: true, user: { email: user.email, name: user.name, pfp: user.pfp, sfx: !!user.sfx } });
-  });
+app.post('/api/account/delete', async (req, res) => {
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const password = String(req.body.password || '');
+  if (!databaseIsConfigured()) {
+    return res.status(503).json({ success: false, error: 'Databáza nie je nakonfigurovaná.' });
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !password) {
+    return res.status(400).json({ success: false, error: 'Zadajte e-mail a heslo.' });
+  }
+
+  try {
+    const [rows] = await db.promise().execute(
+      'SELECT password_hash FROM users WHERE email = ? LIMIT 1',
+      [email]
+    );
+    if (!rows.length || !(await verifyPassword(password, rows[0].password_hash))) {
+      return res.status(401).json({ success: false, error: 'Nesprávny e-mail alebo heslo.' });
+    }
+    await db.promise().execute('DELETE FROM users WHERE email = ?', [email]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Account deletion failed:', error.message);
+    res.status(500).json({ success: false, error: 'Účet sa nepodarilo odstrániť.' });
+  }
 });
 
 // Endpoint pre načítanie eventov
