@@ -289,7 +289,7 @@ let selectedDate = null;
 
 function updateAccountMenu() {
     const menu = document.getElementById("account-menu");
-    isAdmin = currentUser && currentUser.email === "66gamerstudios@gmail.com";
+    isAdmin = currentUser && currentUser.email === "gamer.studios16.official@gmail.com";
 
     if (currentUser) {
         menu.classList.remove("hidden");
