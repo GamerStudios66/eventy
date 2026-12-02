@@ -194,7 +194,7 @@
       <audio 
          id="delete-sound"
          src="assets/single.mp3"></audio>
-      <script>window.EVENTY_API_BASE_URL = window.EVENTY_API_BASE_URL || "http://localhost:3000";</script>
+      <script>window.EVENTY_API_BASE_URL = window.EVENTY_API_BASE_URL || (["localhost", "127.0.0.1"].includes(location.hostname) ? "http://localhost:3000" : "https://eventy-gp79.onrender.com");</script>
       <script src="script.js"></script>
    </body>
 </html>

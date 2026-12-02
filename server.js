@@ -7,12 +7,26 @@ require('dotenv').config();
 const scrypt = promisify(crypto.scrypt);
 
 const app = express();
-const allowedOrigins = (process.env.FRONTEND_ORIGINS || 'http://localhost:8000,http://127.0.0.1:8000')
+const defaultOrigins = [
+  'http://localhost:8000',
+  'http://127.0.0.1:8000',
+  'https://gamerstudios66.github.io'
+];
+const configuredOrigins = (process.env.FRONTEND_ORIGINS || '')
   .split(',')
   .map(origin => origin.trim())
+  .map(origin => {
+    try {
+      const parsed = new URL(origin);
+      return ['http:', 'https:'].includes(parsed.protocol) ? parsed.origin : null;
+    } catch {
+      return null;
+    }
+  })
   .filter(Boolean);
+const allowedOrigins = new Set([...defaultOrigins, ...configuredOrigins]);
 app.use(cors({
-  origin: (origin, callback) => callback(null, !origin || allowedOrigins.includes(origin))
+  origin: (origin, callback) => callback(null, !origin || allowedOrigins.has(origin))
 }));
 app.use(express.json());
 
