@@ -39,7 +39,8 @@ const db = mysql.createPool({
   database: process.env.DB_NAME,  
   port: Number(process.env.DB_PORT || 3306),
   waitForConnections: true,
-  connectionLimit: 10
+  connectionLimit: 10,
+  dateStrings: true
 });
 
 function databaseIsConfigured() {
@@ -59,6 +60,58 @@ async function verifyPassword(password, storedHash) {
   const expected = Buffer.from(hash, 'hex');
   const actual = await scrypt(password, salt, expected.length);
   return crypto.timingSafeEqual(expected, actual);
+}
+
+const ADMIN_EMAIL = String(process.env.ADMIN_EMAIL || 'gamer.studios16.official@gmail.com').trim().toLowerCase();
+
+function createSessionToken(email) {
+  const secret = process.env.SESSION_SECRET || process.env.GOOGLE_APPS_SCRIPT_SECRET;
+  if (!secret) throw new Error('Session signing secret is not configured.');
+  const payload = Buffer.from(JSON.stringify({
+    email,
+    expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000
+  })).toString('base64url');
+  const signingKey = crypto.createHmac('sha256', secret).update('eventy-session-v1').digest();
+  const signature = crypto.createHmac('sha256', signingKey).update(payload).digest('base64url');
+  return `${payload}.${signature}`;
+}
+
+async function requireAuth(req, res, next) {
+  const authorization = req.get('authorization') || '';
+  const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+  const [payload, signature, extra] = token.split('.');
+  if (!payload || !signature || extra) {
+    return res.status(401).json({ success: false, error: 'Prihláste sa znova.' });
+  }
+
+  try {
+    const secret = process.env.SESSION_SECRET || process.env.GOOGLE_APPS_SCRIPT_SECRET;
+    if (!secret) throw new Error('Session signing secret is not configured.');
+    const signingKey = crypto.createHmac('sha256', secret).update('eventy-session-v1').digest();
+    const expected = crypto.createHmac('sha256', signingKey).update(payload).digest();
+    const supplied = Buffer.from(signature, 'base64url');
+    if (expected.length !== supplied.length || !crypto.timingSafeEqual(expected, supplied)) {
+      return res.status(401).json({ success: false, error: 'Prihláste sa znova.' });
+    }
+    const session = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!session.email || session.expiresAt <= Date.now()) {
+      return res.status(401).json({ success: false, error: 'Prihláste sa znova.' });
+    }
+    const [users] = await db.promise().execute(
+      'SELECT email, name FROM users WHERE email = ? LIMIT 1',
+      [session.email]
+    );
+    if (!users.length) return res.status(401).json({ success: false, error: 'Prihláste sa znova.' });
+    req.authUser = {
+      email: users[0].email,
+      name: users[0].name,
+      isAdmin: users[0].email.toLowerCase() === ADMIN_EMAIL
+    };
+    next();
+  } catch (error) {
+    console.error('Session validation failed:', error.message);
+    res.status(401).json({ success: false, error: 'Prihláste sa znova.' });
+  }
 }
 
 const emailRateLimits = new Map();
@@ -138,8 +191,8 @@ app.post('/api/email/verify-code', async (req, res) => {
   }
 });
 
-app.post('/api/email/reminder', async (req, res) => {
-  const email = String(req.body.email || '').trim().toLowerCase();
+app.post('/api/email/reminder', requireAuth, async (req, res) => {
+  const email = req.authUser.email.toLowerCase();
   const date = String(req.body.date || '');
   const title = String(req.body.title || '').trim().slice(0, 200);
   const ip = req.ip || 'unknown';
@@ -184,7 +237,14 @@ app.post('/api/register', async (req, res) => {
     );
     res.json({
       success: true,
-      user: { email, name, pfp: 'assets/no_pfp.png', sfx: true }
+      user: {
+        email,
+        name,
+        pfp: 'assets/no_pfp.png',
+        sfx: true,
+        isAdmin: email === ADMIN_EMAIL,
+        token: createSessionToken(email)
+      }
     });
   } catch (error) {
     if (error.code === 'ER_DUP_ENTRY') {
@@ -219,7 +279,14 @@ app.post('/api/login', async (req, res) => {
     }
     res.json({
       success: true,
-      user: { email: rows[0].email, name: rows[0].name, pfp: 'assets/no_pfp.png', sfx: true }
+      user: {
+        email: rows[0].email,
+        name: rows[0].name,
+        pfp: 'assets/no_pfp.png',
+        sfx: true,
+        isAdmin: rows[0].email.toLowerCase() === ADMIN_EMAIL,
+        token: createSessionToken(rows[0].email)
+      }
     });
   } catch (error) {
     console.error('Account login failed:', error.message);
@@ -253,46 +320,90 @@ app.post('/api/account/delete', async (req, res) => {
   }
 });
 
-// Endpoint pre načítanie eventov
-app.get('/api/events', (req, res) => {
-  db.query('SELECT * FROM events', (err, results) => {
-    if (err) return res.status(500).json({ error: err.message });
-    
-    const eventsObj = {};
-    results.forEach(row => {
-      const dateStr = new Date(row.event_date).toISOString().split('T')[0];
-      eventsObj[dateStr] = {
+// Vsetci prihlaseni pouzivatelia vidia spolocny kalendar.
+app.get('/api/events', requireAuth, async (req, res) => {
+  if (!databaseIsConfigured()) {
+    return res.status(503).json({ success: false, error: 'Databáza nie je nakonfigurovaná.' });
+  }
+  try {
+    const [rows] = await db.promise().execute(
+      'SELECT id, event_date, tag, title, description, owner_email, owner_name, owner_pfp FROM events ORDER BY event_date, id'
+    );
+    const events = {};
+    rows.forEach(row => {
+      const date = String(row.event_date).slice(0, 10);
+      if (!events[date]) events[date] = [];
+      events[date].push({
+        id: row.id,
         tag: row.tag,
         title: row.title,
         desc: row.description,
         ownerEmail: row.owner_email,
         ownerName: row.owner_name,
-        ownerPfp: row.owner_pfp,
-        viewers: [] 
-      };
+        ownerPfp: row.owner_pfp
+      });
     });
-    res.json(eventsObj);
-  });
+    res.json({ success: true, events });
+  } catch (error) {
+    console.error('Event load failed:', error.message);
+    res.status(500).json({ success: false, error: 'Udalosti sa nepodarilo načítať.' });
+  }
 });
 
-// Endpoint pre pridanie eventu
-app.post('/api/events', (req, res) => {
-  const { date, tag, title, desc, ownerEmail, ownerName, ownerPfp } = req.body;
-  const query = 'REPLACE INTO events (event_date, tag, title, description, owner_email, owner_name, owner_pfp) VALUES (?, ?, ?, ?, ?, ?, ?)';
-
-  db.execute(query, [date, tag, title, desc, ownerEmail, ownerName, ownerPfp], (err) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json({ success: true });
-  });
+app.post('/api/events', requireAuth, async (req, res) => {
+  const date = String(req.body.date || '');
+  const tag = String(req.body.tag || '').trim();
+  const title = String(req.body.title || '').trim();
+  const desc = String(req.body.desc || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !tag || tag.length > 191 || !title || title.length > 191) {
+    return res.status(400).json({ success: false, error: 'Skontrolujte dátum, značku a názov udalosti.' });
+  }
+  if (!databaseIsConfigured()) {
+    return res.status(503).json({ success: false, error: 'Databáza nie je nakonfigurovaná.' });
+  }
+  try {
+    const [result] = await db.promise().execute(
+      'INSERT INTO events (event_date, tag, title, description, owner_email, owner_name) VALUES (?, ?, ?, ?, ?, ?)',
+      [date, tag, title, desc, req.authUser.email, req.authUser.name]
+    );
+    res.json({
+      success: true,
+      event: {
+        id: result.insertId,
+        tag,
+        title,
+        desc,
+        ownerEmail: req.authUser.email,
+        ownerName: req.authUser.name,
+        ownerPfp: 'assets/no_pfp.png'
+      }
+    });
+  } catch (error) {
+    console.error('Event create failed:', error.message);
+    res.status(500).json({ success: false, error: 'Udalosť sa nepodarilo uložiť.' });
+  }
 });
 
-// Endpoint pre zmazanie eventu
-app.delete('/api/events/:date', (req, res) => {
-  const { date } = req.params;
-  db.execute('DELETE FROM events WHERE event_date = ?', [date], (err) => {
-    if (err) return res.status(500).json({ error: err.message });
+app.delete('/api/events/:id', requireAuth, async (req, res) => {
+  const eventId = Number(req.params.id);
+  if (!Number.isSafeInteger(eventId) || eventId < 1) {
+    return res.status(400).json({ success: false, error: 'Neplatné ID udalosti.' });
+  }
+  try {
+    const [rows] = await db.promise().execute(
+      'SELECT owner_email FROM events WHERE id = ? LIMIT 1',
+      [eventId]
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Udalosť sa nenašla.' });
+    if (rows[0].owner_email.toLowerCase() !== req.authUser.email.toLowerCase() && !req.authUser.isAdmin) {
+      return res.status(403).json({ success: false, error: 'Túto udalosť môže odstrániť iba jej autor alebo správca.' });
+    }
+    await db.promise().execute('DELETE FROM events WHERE id = ?', [eventId]);
     res.json({ success: true });
-  });
+  } catch (error) {
+    console.error('Event delete failed:', error.message);
+    res.status(500).json({ success: false, error: 'Udalosť sa nepodarilo odstrániť.' });
+  }
 });
 
 // Port, na ktorom pobeží server (Render si ho pridelí sám, lokálne pobeží na 3000)

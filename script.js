@@ -34,19 +34,11 @@ document.addEventListener("click", e => {
 // STORAGE
 // ===============================
 const storageKeys = {
-    currentUser: "eventy-current-user-v1",
-    events: "eventy-events-v1"
+    currentUser: "eventy-current-user-v1"
 };
 let eventsDatabase = {};
 let currentUser = null;
 let isAdmin = false;
-
-function saveEvents() {
-    localStorage.setItem(
-        storageKeys.events,
-        JSON.stringify(eventsDatabase)
-    );
-}
 
 function saveCurrentUser() {
     if (currentUser) {
@@ -63,20 +55,8 @@ function saveCurrentUser() {
 
 function loadPersistedData() {
     try {
-        const savedEvents = JSON.parse(localStorage.getItem(storageKeys.events));
-        if (savedEvents) {
-            eventsDatabase = savedEvents;
-            Object.keys(eventsDatabase).forEach(date => {
-                if (!Array.isArray(eventsDatabase[date])) {
-                    eventsDatabase[date] = [eventsDatabase[date]];
-                }
-            });
-        }
-    } catch (e) {
-        console.log(e);
-    }
-    try {
         currentUser = JSON.parse(localStorage.getItem(storageKeys.currentUser));
+        if (currentUser && !currentUser.token) currentUser = null;
     } catch {
         currentUser = null;
     }
@@ -125,17 +105,26 @@ let authMode = "login";
 let verificationRequested = false;
 const emailApiBaseUrl = window.EVENTY_API_BASE_URL || "http://localhost:3000";
 
-async function callApi(path, payload) {
+async function callApi(path, payload = null, method = "POST") {
+    const headers = {};
+    if (payload !== null) headers["Content-Type"] = "application/json";
+    if (currentUser?.token) headers.Authorization = `Bearer ${currentUser.token}`;
     const response = await fetch(`${emailApiBaseUrl}${path}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
+        method,
+        headers,
+        ...(payload !== null ? { body: JSON.stringify(payload) } : {})
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok || !result.success) {
-        throw new Error(result.error || "E-mailová služba momentálne nie je dostupná.");
+        throw new Error(result.error || "Požiadavka sa nepodarila.");
     }
     return result;
+}
+
+async function loadEventsFromServer() {
+    const result = await callApi("/api/events", null, "GET");
+    eventsDatabase = result.events || {};
+    generateCalendar();
 }
 
 function setAuthMode(mode) {
@@ -236,6 +225,9 @@ document.getElementById("login-form").addEventListener("submit", async e => {
                 updateAccountMenu();
                 saveCurrentUser();
                 switchPage("events-screen");
+                loadEventsFromServer().catch(error => {
+                    message.innerText = error.message;
+                });
             } catch (error) {
                 message.innerText = error.message;
             }
@@ -248,6 +240,9 @@ document.getElementById("login-form").addEventListener("submit", async e => {
             updateAccountMenu();
             saveCurrentUser();
             switchPage("events-screen");
+            loadEventsFromServer().catch(error => {
+                message.innerText = error.message;
+            });
         } catch (error) {
             message.innerText = error.message;
         }
@@ -276,7 +271,7 @@ let selectedDate = null;
 
 function updateAccountMenu() {
     const menu = document.getElementById("account-menu");
-    isAdmin = currentUser && currentUser.email === "gamer.studios16.official@gmail.com";
+    isAdmin = Boolean(currentUser && currentUser.isAdmin);
 
     if (currentUser) {
         menu.classList.remove("hidden");
@@ -367,33 +362,35 @@ function generateCalendar() {
 // ===============================
 // EVENT INFO & DELETION WITH ANIMATION
 // ===============================
-function deleteEvent(date, index, cardElement) {
-    if (!eventsDatabase[date]) return;
+function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, character => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+    })[character]);
+}
+
+async function deleteEvent(date, eventId, cardElement) {
+    try {
+        await callApi(`/api/events/${encodeURIComponent(eventId)}`, null, "DELETE");
+    } catch (error) {
+        alert(error.message);
+        return;
+    }
 
     playSound("delete");
-
     const performDelete = () => {
-        eventsDatabase[date].splice(index, 1);
-
-        if (eventsDatabase[date].length === 0) {
-            delete eventsDatabase[date];
-        }
-
-        saveEvents();
-
-        if (eventsDatabase[date] && eventsDatabase[date].length > 0) {
-            openEventInfo(date);
-        } else {
-            switchPage("events-screen");
-        }
+        eventsDatabase[date] = (eventsDatabase[date] || []).filter(event => String(event.id) !== String(eventId));
+        if (eventsDatabase[date].length === 0) delete eventsDatabase[date];
+        if (eventsDatabase[date]) openEventInfo(date);
+        else switchPage("events-screen");
         generateCalendar();
     };
 
     if (cardElement) {
-        // Trigger squash + fade + blur interpolation CSS transition
         cardElement.classList.add("deleting");
-        
-        // Wait 400ms for animation to finish before destroying element
         setTimeout(performDelete, 400);
     } else {
         performDelete();
@@ -406,19 +403,20 @@ function openEventInfo(date) {
     if (!events || events.length === 0) return;
 
     let html = "";
-    events.forEach((ev, index) => {
+    events.forEach(ev => {
+        const canDelete = Boolean(currentUser && (isAdmin || currentUser.email === ev.ownerEmail));
         html += `
         <div class="event-info-box">
             <div class="event-info-header">
-                <h1>${ev.tag}</h1>
-                ${isAdmin ? `
-                <button class="delete-event-btn" data-date="${date}" data-index="${index}" title="Vymazať udalosť">
+                <h1>${escapeHtml(ev.tag)}</h1>
+                ${canDelete ? `
+                <button class="delete-event-btn" data-date="${escapeHtml(date)}" data-id="${Number(ev.id)}" title="Vymazať udalosť">
                     <img src="assets/trash_can_icon.png" alt="Delete">
                 </button>
                 ` : ""}              
             </div>
-            <h2>${ev.title}</h2>
-            <p>${ev.desc}</p>
+            <h2>${escapeHtml(ev.title)}</h2>
+            <p>${escapeHtml(ev.desc)}</p>
         </div>
         `;
     });
@@ -430,7 +428,7 @@ function openEventInfo(date) {
         btn.onclick = (e) => {
             e.stopPropagation();
             const card = btn.closest(".event-info-box");
-            deleteEvent(btn.dataset.date, Number(btn.dataset.index), card);
+            deleteEvent(btn.dataset.date, Number(btn.dataset.id), card);
         };
     });
 
@@ -467,28 +465,30 @@ document.getElementById("event-modal").onclick = e => {
     }
 };
 
-document.getElementById("add-event-form").onsubmit = e => {
+document.getElementById("add-event-form").onsubmit = async e => {
     e.preventDefault();
-    let date = document.getElementById("event-date").value;
-    let event = {
+    const date = document.getElementById("event-date").value;
+    const event = {
         tag: document.getElementById("event-tag").value,
         title: document.getElementById("event-title").value,
         desc: document.getElementById("event-desc").value
     };
-    if (!eventsDatabase[date]) {
-        eventsDatabase[date] = [];
+    const message = document.getElementById("event-form-message");
+    const submitButton = document.querySelector("#add-event-form button[type='submit']");
+    submitButton.disabled = true;
+    try {
+        const result = await callApi("/api/events", { date, ...event });
+        if (!eventsDatabase[date]) eventsDatabase[date] = [];
+        eventsDatabase[date].push(result.event);
+        callApi("/api/email/reminder", { date, title: event.title })
+            .catch(error => console.warn("Could not schedule event reminder:", error.message));
+        closeAddEventModal();
+        generateCalendar();
+    } catch (error) {
+        message.innerText = error.message;
+    } finally {
+        submitButton.disabled = false;
     }
-    eventsDatabase[date].push(event);
-    saveEvents();
-    if (currentUser && currentUser.email) {
-        callApi("/api/email/reminder", {
-            email: currentUser.email,
-            date,
-            title: event.title
-        }).catch(error => console.warn("Could not schedule event reminder:", error.message));
-    }
-    closeAddEventModal();
-    generateCalendar();
 };
 
 // ===============================
@@ -568,4 +568,7 @@ updateAccountMenu();
 
 if (currentUser) {
     switchPage("events-screen");
+    loadEventsFromServer().catch(error => {
+        document.getElementById("auth-message").innerText = error.message;
+    });
 }
