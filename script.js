@@ -1,19 +1,6 @@
 // ===============================
 // EVENT DATABASE
 // ===============================
-const defaultEventsDatabase = {
-    "2026-08-12": [{
-        tag: "Lukáš narodeniny",
-        title: "Oslava Lukášovych 12 narodenín!",
-        desc: "Budeme hrať bowling, budeme mať aj skákací hrad!! A tí čo budú chcieť hrať futbal tak môžu, a aj nejaké hry!"
-    }],
-    "2026-07-17": [{
-        tag: "Prespávačka",
-        title: "Ideme k Maxovi prespať!",
-        desc: "Lukáš a Tomáš idú prespať k Maxovi!"
-    }]
-};
-
 // ===============================
 // SOUND SYSTEM
 // ===============================
@@ -50,7 +37,7 @@ const storageKeys = {
     currentUser: "eventy-current-user-v1",
     events: "eventy-events-v1"
 };
-let eventsDatabase = structuredClone(defaultEventsDatabase);
+let eventsDatabase = {};
 let currentUser = null;
 let isAdmin = false;
 
