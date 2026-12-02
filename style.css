@@ -190,6 +190,21 @@ button.nav-arrow {
     box-shadow: 0 0 8px rgba(255, 0, 25, 0.25);
 }
 
+.verification-controls {
+    display: flex;
+    justify-content: center;
+}
+
+.verification-controls button {
+    width: auto;
+    min-width: 190px;
+    height: 40px;
+    margin: 0;
+    padding: 0 14px;
+    background: #3d0007;
+    font-size: 14px;
+}
+
 .auth-links {
     display: flex;
     justify-content: center;

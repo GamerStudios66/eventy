@@ -136,10 +136,12 @@ function setAuthMode(mode) {
     const signup = document.getElementById("signup-link");
     const message = document.getElementById("auth-message");
     const verificationCode = document.getElementById("verification-code");
+    const verificationControls = document.getElementById("verification-controls");
     verificationRequested = false;
     verificationCode.classList.add("hidden");
     verificationCode.required = false;
     verificationCode.value = "";
+    verificationControls.classList.add("hidden");
 
     if (mode === "signup") {
         title.innerText = "VYTVORIŤ ÚČET";
@@ -165,6 +167,30 @@ function setAuthMode(mode) {
 document.getElementById("signup-link").onclick = () => {
     if (document.getElementById("auth-submit-btn").disabled) return;
     setAuthMode(authMode === "signup" ? "login" : "signup");
+};
+
+document.getElementById("paste-code-btn").onclick = async () => {
+    const codeInput = document.getElementById("verification-code");
+    const message = document.getElementById("auth-message");
+    if (!navigator.clipboard?.readText) {
+        message.innerText = "Prehliadač nedovolil prístup k schránke. Vložte kód ručne.";
+        codeInput.focus();
+        return;
+    }
+    try {
+        const clipboardText = await navigator.clipboard.readText();
+        const code = clipboardText.match(/[0-9]{6}/);
+        if (!code) {
+            message.innerText = "V schránke sa nenašiel 6-miestny kód.";
+            return;
+        }
+        codeInput.value = code[0];
+        message.innerText = "Kód bol vložený. Overte svoj účet.";
+        codeInput.focus();
+    } catch {
+        message.innerText = "Prehliadač nedovolil prístup k schránke. Vložte kód ručne.";
+        codeInput.focus();
+    }
 };
 
 document.getElementById("login-form").addEventListener("submit", async e => {
@@ -206,8 +232,9 @@ document.getElementById("login-form").addEventListener("submit", async e => {
                     const verificationCode = document.getElementById("verification-code");
                     verificationCode.classList.remove("hidden");
                     verificationCode.required = true;
+                    document.getElementById("verification-controls").classList.remove("hidden");
                     submitButton.innerText = "Overiť a vytvoriť účet";
-                    message.innerText = "Overovací kód sme poslali na váš e-mail.";
+                    message.innerText = "Poslali sme vám e-mail na overenie emailovej adresy. Kopírujte kód, a overte svoj účet.";
                     verificationCode.focus();
                 } catch (error) {
                     message.innerText = error.message;

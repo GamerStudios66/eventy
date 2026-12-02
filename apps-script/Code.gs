@@ -32,10 +32,34 @@ function sendVerification(email) {
     attempts: 0
   }));
   try {
+    const subject = 'Eventy - Overenie e-mailovej adresy';
+    const body = [
+      'Overte svoju e-mailovú adresu v Eventy.',
+      '',
+      'Váš 6-miestny overovací kód je: ' + code,
+      'Kód platí 10 minút.',
+      '',
+      'Ak ste si účet nevyžiadali, tento e-mail ignorujte.'
+    ].join('\n');
+    const htmlBody = [
+      '<!doctype html><html><body style="margin:0;padding:0;background:#f2f4f7;font-family:Arial,Helvetica,sans-serif;color:#202124">',
+      '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f2f4f7;padding:32px 12px"><tr><td align="center">',
+      '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background:#ffffff;border:1px solid #e3e5e8;border-radius:12px;overflow:hidden">',
+      '<tr><td style="background:#2a0006;padding:22px 28px;color:#ffffff;font-size:20px;font-weight:bold;letter-spacing:2px">EVENTY</td></tr>',
+      '<tr><td style="padding:30px 28px 12px"><h1 style="margin:0 0 12px;font-size:23px;line-height:1.3;color:#202124">Overenie e-mailovej adresy</h1>',
+      '<p style="margin:0;font-size:15px;line-height:1.6;color:#4b5563">Použite tento kód na dokončenie vytvorenia účtu:</p></td></tr>',
+      '<tr><td align="center" style="padding:20px 28px"><div style="display:inline-block;padding:16px 22px;background:#fff3f4;border:1px solid #ffd3d8;border-radius:8px;color:#c90019;font-size:32px;font-weight:bold;letter-spacing:8px;font-family:monospace">' + code + '</div>',
+      '<p style="margin:12px 0 0;font-size:13px;color:#6b7280">Kód platí 10 minút. Skopírujte ho a vložte do formulára v Eventy.</p></td></tr>',
+      '<tr><td style="padding:8px 28px 28px"><a href="https://gamerstudios66.github.io/eventy/" style="display:inline-block;padding:12px 18px;background:#d6001c;border-radius:7px;color:#ffffff;text-decoration:none;font-size:14px;font-weight:bold">Otvoriť Eventy</a>',
+      '<p style="margin:22px 0 0;font-size:12px;line-height:1.5;color:#6b7280">Ak ste si účet nevyžiadali, tento e-mail môžete ignorovať.</p></td></tr>',
+      '</table><p style="margin:16px 0 0;font-size:11px;color:#7a7f87">Automatická správa služby Eventy</p>',
+      '</td></tr></table></body></html>'
+    ].join('');
     MailApp.sendEmail({
       to: email,
-      subject: 'Eventy - Potvrdenie e-mailovej adresy',
-      body: 'Váš overovací kód pre Eventy je: ' + code + '\nPlatnosť kódu je 10 minút.',
+      subject: subject,
+      body: body,
+      htmlBody: htmlBody,
       name: 'Eventy'
     });
   } catch (error) {
