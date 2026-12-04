@@ -90,6 +90,10 @@
                   </button>
                </div>
             </div>
+            <div id="events-loading" class="loading-indicator hidden" role="status" aria-live="polite">
+               <span class="loading-spinner" aria-hidden="true"></span>
+               <span>Načítavanie eventov...</span>
+            </div>
             <div 
                id="calendar-grid-target"
                class="calendar-grid"></div>
@@ -165,17 +169,28 @@
          <div class="modal-card suggestions-card">
             <div class="suggestions-heading">
                <div class="title">NÁVRHY UDALOSTÍ</div>
-               <button id="close-suggestions-btn" class="secondary-btn" type="button">Zavrieť</button>
+               <div class="suggestions-heading-actions">
+                  <button id="open-suggestion-form-btn" type="button">Pridať návrh</button>
+                  <button id="close-suggestions-btn" class="secondary-btn" type="button">Zavrieť</button>
+               </div>
             </div>
+            <p id="suggestion-message" class="form-message" aria-live="polite"></p>
+            <div id="suggestions-list" class="suggestions-list"></div>
+         </div>
+      </div>
+      <div id="suggestion-create-modal" class="modal hidden">
+         <div class="modal-card suggestion-create-card">
+            <div class="title" style="font-size:24px;margin-bottom:18px">NOVÝ NÁVRH</div>
             <form id="suggestion-form" class="auth-form">
                <input id="suggestion-title" type="text" maxlength="191" placeholder="Názov návrhu" required>
                <label class="suggestion-date-label" for="suggestion-event-date">Kedy sa má udalosť konať?</label>
                <input id="suggestion-event-date" type="date" required>
-               <textarea id="suggestion-description" rows="3" maxlength="5000" placeholder="Opíšte svoj návrh" required></textarea>
-               <button id="submit-suggestion-btn" type="submit">Odoslať návrh</button>
-               <p id="suggestion-message" class="form-message" aria-live="polite"></p>
+               <textarea id="suggestion-description" rows="4" maxlength="5000" placeholder="Opíšte svoj návrh" required></textarea>
+               <div class="modal-actions">
+                  <button id="submit-suggestion-btn" type="submit">Odoslať návrh</button>
+                  <button id="cancel-suggestion-btn" type="button" class="secondary-btn">Zrušiť</button>
+               </div>
             </form>
-            <div id="suggestions-list" class="suggestions-list"></div>
          </div>
       </div>
       <!-- SETTINGS -->

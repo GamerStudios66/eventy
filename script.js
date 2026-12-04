@@ -123,9 +123,15 @@ async function callApi(path, payload = null, method = "POST") {
 }
 
 async function loadEventsFromServer() {
-    const result = await callApi("/api/events", null, "GET");
-    eventsDatabase = result.events || {};
-    generateCalendar();
+    const loading = document.getElementById("events-loading");
+    loading.classList.remove("hidden");
+    try {
+        const result = await callApi("/api/events", null, "GET");
+        eventsDatabase = result.events || {};
+        generateCalendar();
+    } finally {
+        loading.classList.add("hidden");
+    }
 }
 
 function setAuthMode(mode) {
@@ -572,9 +578,14 @@ function renderSuggestions(suggestions) {
         return;
     }
 
-    container.innerHTML = suggestions.map(suggestion => `
+    container.innerHTML = suggestions.map(suggestion => {
+        const canDelete = Boolean(currentUser && (currentUser.isAdmin || currentUser.email === suggestion.authorEmail));
+        return `
         <article class="suggestion-card">
-            <h3>${escapeHtml(suggestion.title)}</h3>
+            <div class="suggestion-card-heading">
+                <h3>${escapeHtml(suggestion.title)}</h3>
+                ${canDelete ? `<button class="delete-event-btn suggestion-delete-btn" data-suggestion-id="${Number(suggestion.id)}" type="button" title="Odstrániť návrh"><img src="assets/trash_can_icon.png" alt="Odstrániť návrh"></button>` : ""}
+            </div>
             <div class="suggestion-author">
                 <img src="${escapeHtml(suggestion.authorPfp || "assets/no_pfp.png")}" alt="">
                 <span>${escapeHtml(suggestion.authorName)}<small>${escapeHtml(suggestion.authorEmail)}</small></span>
@@ -590,7 +601,24 @@ function renderSuggestions(suggestions) {
                 </button>
             </div>
         </article>
-    `).join("");
+    `;
+    }).join("");
+
+    container.querySelectorAll(".suggestion-delete-btn").forEach(button => {
+        button.onclick = async () => {
+            if (!confirm("Naozaj odstrániť tento návrh?")) return;
+            const card = button.closest(".suggestion-card");
+            button.disabled = true;
+            try {
+                await callApi(`/api/suggestions/${button.dataset.suggestionId}`, null, "DELETE");
+                card.classList.add("deleting");
+                setTimeout(loadSuggestions, 250);
+            } catch (error) {
+                document.getElementById("suggestion-message").innerText = error.message;
+                button.disabled = false;
+            }
+        };
+    });
 
     container.querySelectorAll(".suggestion-vote-btn").forEach(button => {
         button.onclick = async () => {
@@ -610,7 +638,7 @@ function renderSuggestions(suggestions) {
 
 async function loadSuggestions() {
     const container = document.getElementById("suggestions-list");
-    container.innerHTML = '<p class="suggestions-empty">Načítavam návrhy…</p>';
+    container.innerHTML = '<div class="loading-indicator" role="status" aria-live="polite"><span class="loading-spinner" aria-hidden="true"></span><span>Načítavam návrhy...</span></div>';
     try {
         const result = await callApi("/api/suggestions", null, "GET");
         renderSuggestions(result.suggestions || []);
@@ -623,6 +651,22 @@ document.getElementById("open-suggestions-btn").onclick = () => {
     document.getElementById("suggestion-message").innerText = "";
     document.getElementById("suggestions-modal").classList.remove("hidden");
     loadSuggestions();
+};
+
+document.getElementById("open-suggestion-form-btn").onclick = () => {
+    document.getElementById("suggestion-message").innerText = "";
+    document.getElementById("suggestion-form").reset();
+    document.getElementById("suggestion-create-modal").classList.remove("hidden");
+};
+
+function closeSuggestionForm() {
+    document.getElementById("suggestion-create-modal").classList.add("hidden");
+}
+
+document.getElementById("cancel-suggestion-btn").onclick = closeSuggestionForm;
+
+document.getElementById("suggestion-create-modal").onclick = event => {
+    if (event.target.id === "suggestion-create-modal") closeSuggestionForm();
 };
 
 document.getElementById("close-suggestions-btn").onclick = () => {
@@ -647,6 +691,7 @@ document.getElementById("suggestion-form").onsubmit = async event => {
             eventDate: document.getElementById("suggestion-event-date").value
         });
         document.getElementById("suggestion-form").reset();
+        closeSuggestionForm();
         message.innerText = "Návrh bol pridaný.";
         await loadSuggestions();
     } catch (error) {

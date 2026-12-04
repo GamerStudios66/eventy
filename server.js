@@ -580,6 +580,28 @@ app.put('/api/suggestions/:id/vote', requireAuth, async (req, res) => {
   }
 });
 
+app.delete('/api/suggestions/:id', requireAuth, async (req, res) => {
+  const suggestionId = Number(req.params.id);
+  if (!Number.isSafeInteger(suggestionId) || suggestionId < 1) {
+    return res.status(400).json({ success: false, error: 'Neplatné ID návrhu.' });
+  }
+  try {
+    const [rows] = await db.promise().execute(
+      'SELECT author_email FROM suggestions WHERE id = ? LIMIT 1',
+      [suggestionId]
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Návrh sa nenašiel.' });
+    if (rows[0].author_email.toLowerCase() !== req.authUser.email.toLowerCase() && !req.authUser.isAdmin) {
+      return res.status(403).json({ success: false, error: 'Tento návrh môže odstrániť iba jeho autor alebo správca.' });
+    }
+    await db.promise().execute('DELETE FROM suggestions WHERE id = ?', [suggestionId]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Suggestion delete failed:', error.message);
+    res.status(500).json({ success: false, error: 'Návrh sa nepodarilo odstrániť.' });
+  }
+});
+
 app.post('/api/events', requireAuth, async (req, res) => {
   const date = String(req.body.date || '');
   const tag = String(req.body.tag || '').trim();
