@@ -491,6 +491,56 @@ button:hover {
     line-height: 1.4;
 }
 
+.event-owner {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 0;
+    color: #f0d7d9;
+    font-size: 13px;
+}
+
+.event-owner img {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.event-attendance {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.event-attendance button {
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+    height: auto;
+    margin: 0;
+    padding: 8px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    background: #300006;
+    border: 1px solid #6c1820;
+    font-size: 13px;
+}
+
+.event-attendance button.selected {
+    border-color: #ff5263;
+    background: #58000b;
+}
+
+.event-attendance button:disabled,
+.suggestion-vote-btn:disabled {
+    opacity: 0.65;
+    cursor: wait;
+}
+
 .detail-buttons {
     display: flex;
     flex-direction: column;
@@ -498,13 +548,13 @@ button:hover {
     margin-top: 15px;
 }
 
-/* 25x25px Delete Button */
+/* Compact delete control */
 .delete-event-btn {
     all: unset;
     box-sizing: border-box;
-    width: 28px !important;
-    min-width: 28px !important;
-    height: 28px !important;
+    width: 30px !important;
+    min-width: 30px !important;
+    height: 30px !important;
     display: flex !important;
     justify-content: center;
     align-items: center;
@@ -524,8 +574,8 @@ button:hover {
 }
 
 .delete-event-btn img {
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
     display: block;
     object-fit: contain;
 }
@@ -581,17 +631,170 @@ button:hover {
     text-align: left;
 }
 
-#settings-modal label {
-    color: white;
+.profile-editor {
     display: flex;
-    justify-content: space-between;
+    flex-direction: column;
     align-items: center;
+    gap: 12px;
 }
 
-#theme-picker {
+.profile-editor > img {
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid #ff2038;
+}
+
+.profile-editor > input[type="text"] {
     width: 100%;
-    height: 40px;
-    margin-bottom: 10px;
+    padding: 12px 14px;
+    border: 1px solid #69000e;
+    border-radius: 8px;
+    color: white;
+    background: #1d0003;
+    font-size: 16px;
+}
+
+.profile-editor > button {
+    margin: 0;
+}
+
+.suggestions-launcher {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 22;
+}
+
+.suggestions-launcher button {
+    width: auto;
+    min-width: 160px;
+    height: 44px;
+    padding: 0 16px;
+    margin: 0;
+}
+
+#suggestions-modal .suggestions-card {
+    width: min(94vw, 680px);
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: clamp(16px, 4vw, 26px);
+}
+
+.suggestions-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.suggestions-heading .title {
+    margin: 0;
+    font-size: 22px;
+    text-align: left;
+}
+
+.suggestions-heading button {
+    flex-shrink: 0;
+}
+
+.suggestion-date-label {
+    color: #f0d7d9;
+    font-size: 14px;
+}
+
+.suggestions-list {
+    display: grid;
+    gap: 12px;
+    margin-top: 20px;
+}
+
+.suggestion-card {
+    padding: 14px;
+    background: #1b0003;
+    border: 1px solid #6c1820;
+    border-radius: 8px;
+    color: #fff;
+}
+
+.suggestion-card h3 {
+    margin: 0 0 8px;
+    color: #ff6470;
+    font-size: 18px;
+    overflow-wrap: anywhere;
+}
+
+.suggestion-card > p {
+    margin: 10px 0;
+    color: #ead6d8;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.suggestion-author {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+}
+
+.suggestion-author img {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.suggestion-author small {
+    display: block;
+    color: #bda7aa;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+}
+
+.suggestion-meta {
+    color: #bda7aa;
+    font-size: 12px;
+}
+
+.suggestion-votes {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.suggestion-vote-btn {
+    width: auto;
+    min-width: 76px;
+    height: 38px;
+    margin: 0;
+    padding: 0 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    background: #300006;
+    border: 1px solid #6c1820;
+    font-size: 13px;
+}
+
+.suggestion-vote-btn.selected {
+    border-color: #ff5263;
+    background: #58000b;
+}
+
+.suggestion-vote-btn img {
+    width: 19px;
+    height: 19px;
+    object-fit: contain;
+}
+
+.suggestions-empty {
+    color: #bda7aa;
+    text-align: center;
+    padding: 20px 8px;
 }
 
 /* Mobile Screen Autoscaling */
@@ -603,5 +806,20 @@ button:hover {
         align-items: flex-start;
         padding-top: 65px;
         padding-bottom: 120px;
+    }
+
+    .suggestions-launcher {
+        right: 12px;
+        bottom: 12px;
+    }
+
+    .suggestions-launcher button {
+        min-width: 140px;
+        height: 40px;
+        font-size: 14px;
+    }
+
+    .event-attendance {
+        grid-template-columns: 1fr;
     }
 }

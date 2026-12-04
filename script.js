@@ -39,6 +39,7 @@ const storageKeys = {
 let eventsDatabase = {};
 let currentUser = null;
 let isAdmin = false;
+let pendingProfilePicture = null;
 
 function saveCurrentUser() {
     if (currentUser) {
@@ -298,13 +299,17 @@ let selectedDate = null;
 
 function updateAccountMenu() {
     const menu = document.getElementById("account-menu");
+    const suggestionsLauncher = document.getElementById("suggestions-launcher");
     isAdmin = Boolean(currentUser && currentUser.isAdmin);
 
     if (currentUser) {
         menu.classList.remove("hidden");
         document.getElementById("account-name").innerText = currentUser.name;
+        document.getElementById("profile-picture").src = currentUser.pfp || "assets/no_pfp.png";
+        suggestionsLauncher.classList.remove("hidden");
     } else {
         menu.classList.add("hidden");
+        suggestionsLauncher.classList.add("hidden");
     }
 }
 
@@ -432,6 +437,7 @@ function openEventInfo(date) {
     let html = "";
     events.forEach(ev => {
         const canDelete = Boolean(currentUser && (isAdmin || currentUser.email === ev.ownerEmail));
+        const attendanceVote = ev.myAvailability === null || ev.myAvailability === undefined ? null : Boolean(ev.myAvailability);
         html += `
         <div class="event-info-box">
             <div class="event-info-header">
@@ -444,6 +450,18 @@ function openEventInfo(date) {
             </div>
             <h2>${escapeHtml(ev.title)}</h2>
             <p>${escapeHtml(ev.desc)}</p>
+            <div class="event-owner">
+                <img src="${escapeHtml(ev.ownerPfp || "assets/no_pfp.png")}" alt="">
+                <span>Pridal/a ${escapeHtml(ev.ownerName || "Používateľ")}</span>
+            </div>
+            <div class="event-attendance">
+                <button class="attendance-vote-btn ${attendanceVote === true ? "selected" : ""}" data-event-id="${Number(ev.id)}" data-can-attend="true" type="button">
+                    <span>Môžem ísť</span><strong>${Number(ev.canAttendCount) || 0}</strong>
+                </button>
+                <button class="attendance-vote-btn ${attendanceVote === false ? "selected" : ""}" data-event-id="${Number(ev.id)}" data-can-attend="false" type="button">
+                    <span>Nemôžem ísť</span><strong>${Number(ev.cannotAttendCount) || 0}</strong>
+                </button>
+            </div>
         </div>
         `;
     });
@@ -456,6 +474,27 @@ function openEventInfo(date) {
             e.stopPropagation();
             const card = btn.closest(".event-info-box");
             deleteEvent(btn.dataset.date, Number(btn.dataset.id), card);
+        };
+    });
+
+    listContainer.querySelectorAll(".attendance-vote-btn").forEach(btn => {
+        btn.onclick = async () => {
+            listContainer.querySelectorAll(".attendance-vote-btn").forEach(button => button.disabled = true);
+            try {
+                const result = await callApi(`/api/events/${btn.dataset.eventId}/availability`, {
+                    canAttend: btn.dataset.canAttend === "true"
+                }, "PUT");
+                const event = events.find(item => String(item.id) === btn.dataset.eventId);
+                if (event) {
+                    event.canAttendCount = result.canAttendCount;
+                    event.cannotAttendCount = result.cannotAttendCount;
+                    event.myAvailability = result.myAvailability;
+                }
+                openEventInfo(date);
+            } catch (error) {
+                alert(error.message);
+                listContainer.querySelectorAll(".attendance-vote-btn").forEach(button => button.disabled = false);
+            }
         };
     });
 
@@ -518,6 +557,105 @@ document.getElementById("add-event-form").onsubmit = async e => {
     }
 };
 
+function formatDisplayDate(value, includeTime = false) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value || "");
+    return new Intl.DateTimeFormat("sk-SK", includeTime
+        ? { dateStyle: "medium", timeStyle: "short" }
+        : { dateStyle: "medium" }).format(date);
+}
+
+function renderSuggestions(suggestions) {
+    const container = document.getElementById("suggestions-list");
+    if (!suggestions.length) {
+        container.innerHTML = '<p class="suggestions-empty">Zatiaľ tu nie sú žiadne návrhy.</p>';
+        return;
+    }
+
+    container.innerHTML = suggestions.map(suggestion => `
+        <article class="suggestion-card">
+            <h3>${escapeHtml(suggestion.title)}</h3>
+            <div class="suggestion-author">
+                <img src="${escapeHtml(suggestion.authorPfp || "assets/no_pfp.png")}" alt="">
+                <span>${escapeHtml(suggestion.authorName)}<small>${escapeHtml(suggestion.authorEmail)}</small></span>
+            </div>
+            <p>${escapeHtml(suggestion.description)}</p>
+            <div class="suggestion-meta">Navrhnuté: ${escapeHtml(formatDisplayDate(suggestion.createdAt, true))} · Dátum udalosti: ${escapeHtml(formatDisplayDate(`${suggestion.eventDate}T00:00:00`))}</div>
+            <div class="suggestion-votes">
+                <button class="suggestion-vote-btn ${suggestion.myVote === 1 ? "selected" : ""}" data-suggestion-id="${Number(suggestion.id)}" data-vote="1" type="button" aria-label="Páči sa mi">
+                    <img src="assets/thumbs_up.png" alt=""><span>${Number(suggestion.likesCount) || 0}</span>
+                </button>
+                <button class="suggestion-vote-btn ${suggestion.myVote === -1 ? "selected" : ""}" data-suggestion-id="${Number(suggestion.id)}" data-vote="-1" type="button" aria-label="Nepáči sa mi">
+                    <img src="assets/thumbs_down.png" alt=""><span>${Number(suggestion.dislikesCount) || 0}</span>
+                </button>
+            </div>
+        </article>
+    `).join("");
+
+    container.querySelectorAll(".suggestion-vote-btn").forEach(button => {
+        button.onclick = async () => {
+            container.querySelectorAll(".suggestion-vote-btn").forEach(item => item.disabled = true);
+            try {
+                await callApi(`/api/suggestions/${button.dataset.suggestionId}/vote`, {
+                    vote: Number(button.dataset.vote)
+                }, "PUT");
+                await loadSuggestions();
+            } catch (error) {
+                document.getElementById("suggestion-message").innerText = error.message;
+                container.querySelectorAll(".suggestion-vote-btn").forEach(item => item.disabled = false);
+            }
+        };
+    });
+}
+
+async function loadSuggestions() {
+    const container = document.getElementById("suggestions-list");
+    container.innerHTML = '<p class="suggestions-empty">Načítavam návrhy…</p>';
+    try {
+        const result = await callApi("/api/suggestions", null, "GET");
+        renderSuggestions(result.suggestions || []);
+    } catch (error) {
+        container.innerHTML = `<p class="suggestions-empty">${escapeHtml(error.message)}</p>`;
+    }
+}
+
+document.getElementById("open-suggestions-btn").onclick = () => {
+    document.getElementById("suggestion-message").innerText = "";
+    document.getElementById("suggestions-modal").classList.remove("hidden");
+    loadSuggestions();
+};
+
+document.getElementById("close-suggestions-btn").onclick = () => {
+    document.getElementById("suggestions-modal").classList.add("hidden");
+};
+
+document.getElementById("suggestions-modal").onclick = event => {
+    if (event.target.id === "suggestions-modal") {
+        document.getElementById("suggestions-modal").classList.add("hidden");
+    }
+};
+
+document.getElementById("suggestion-form").onsubmit = async event => {
+    event.preventDefault();
+    const message = document.getElementById("suggestion-message");
+    const submitButton = document.getElementById("submit-suggestion-btn");
+    submitButton.disabled = true;
+    try {
+        await callApi("/api/suggestions", {
+            title: document.getElementById("suggestion-title").value.trim(),
+            description: document.getElementById("suggestion-description").value.trim(),
+            eventDate: document.getElementById("suggestion-event-date").value
+        });
+        document.getElementById("suggestion-form").reset();
+        message.innerText = "Návrh bol pridaný.";
+        await loadSuggestions();
+    } catch (error) {
+        message.innerText = error.message;
+    } finally {
+        submitButton.disabled = false;
+    }
+};
+
 // ===============================
 // MONTH BUTTONS
 // ===============================
@@ -540,14 +678,84 @@ document.getElementById("next-month-btn").onclick = () => {
 };
 
 // ===============================
-// SETTINGS
+// PROFILE SETTINGS
 // ===============================
-document.getElementById("sfx-toggle").onchange = e => {
-    sfxEnabled = e.target.checked;
+async function resizeProfilePicture(file) {
+    if (file.size > 8 * 1024 * 1024) {
+        throw new Error("Vyberte obrázok menší ako 8 MB.");
+    }
+    const image = await createImageBitmap(file);
+    const canvas = document.createElement("canvas");
+    canvas.width = 256;
+    canvas.height = 256;
+    const context = canvas.getContext("2d");
+    const cropSize = Math.min(image.width, image.height);
+    const cropX = (image.width - cropSize) / 2;
+    const cropY = (image.height - cropSize) / 2;
+    context.drawImage(image, cropX, cropY, cropSize, cropSize, 0, 0, 256, 256);
+    image.close();
+    return canvas.toDataURL("image/jpeg", 0.78);
+}
+
+document.getElementById("settings-btn").onclick = () => {
+    pendingProfilePicture = null;
+    document.getElementById("profile-name-input").value = currentUser?.name || "";
+    document.getElementById("settings-profile-preview").src = currentUser?.pfp || "assets/no_pfp.png";
+    document.getElementById("profile-picture-input").value = "";
+    document.getElementById("profile-form-message").innerText = "";
+    document.getElementById("settings-modal").classList.remove("hidden");
 };
 
-document.getElementById("theme-picker").oninput = e => {
-    document.documentElement.style.setProperty("--accent", e.target.value);
+document.getElementById("choose-profile-picture-btn").onclick = () => {
+    document.getElementById("profile-picture-input").click();
+};
+
+document.getElementById("profile-picture-input").onchange = async event => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const message = document.getElementById("profile-form-message");
+    try {
+        pendingProfilePicture = await resizeProfilePicture(file);
+        document.getElementById("settings-profile-preview").src = pendingProfilePicture;
+        message.innerText = "Fotka je pripravená v rozmere 256 × 256 px.";
+    } catch (error) {
+        pendingProfilePicture = null;
+        message.innerText = error.message || "Fotku sa nepodarilo spracovať.";
+    }
+};
+
+document.getElementById("save-profile-btn").onclick = async () => {
+    const saveButton = document.getElementById("save-profile-btn");
+    const message = document.getElementById("profile-form-message");
+    const name = document.getElementById("profile-name-input").value.trim();
+    if (!name || name.length > 100) {
+        message.innerText = "Meno musí mať 1 až 100 znakov.";
+        return;
+    }
+    saveButton.disabled = true;
+    try {
+        const payload = { name };
+        if (pendingProfilePicture !== null) payload.profilePicture = pendingProfilePicture;
+        const result = await callApi("/api/profile", payload, "PUT");
+        currentUser = result.user;
+        saveCurrentUser();
+        updateAccountMenu();
+        Object.values(eventsDatabase).flat().forEach(event => {
+            if (event.ownerEmail === currentUser.email) {
+                event.ownerName = currentUser.name;
+                event.ownerPfp = currentUser.pfp || "assets/no_pfp.png";
+            }
+        });
+        if (!document.getElementById("suggestions-modal").classList.contains("hidden")) {
+            await loadSuggestions();
+        }
+        pendingProfilePicture = null;
+        message.innerText = "Profil uložený a zdieľaný.";
+    } catch (error) {
+        message.innerText = error.message;
+    } finally {
+        saveButton.disabled = false;
+    }
 };
 
 document.getElementById("logout-btn").onclick = () => {
@@ -574,10 +782,6 @@ document.getElementById("delete-account-btn").onclick = async () => {
     }
 };
 
-document.getElementById("settings-btn").onclick = () => {
-    document.getElementById("settings-modal").classList.remove("hidden");
-};
-
 document.getElementById("settings-modal").onclick = e => {
     if (e.target.id === "settings-modal") {
         document.getElementById("settings-modal").classList.add("hidden");
@@ -595,7 +799,16 @@ updateAccountMenu();
 
 if (currentUser) {
     switchPage("events-screen");
-    loadEventsFromServer().catch(error => {
+    callApi("/api/me", null, "GET").then(result => {
+        currentUser = result.user;
+        saveCurrentUser();
+        updateAccountMenu();
+        return loadEventsFromServer();
+    }).catch(error => {
+        currentUser = null;
+        saveCurrentUser();
+        updateAccountMenu();
+        switchPage("welcome-screen");
         document.getElementById("auth-message").innerText = error.message;
     });
 }

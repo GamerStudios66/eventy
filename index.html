@@ -157,26 +157,41 @@
             </button>
          </div>
       </div>
+      <div id="suggestions-launcher" class="suggestions-launcher hidden">
+         <button id="open-suggestions-btn" type="button">Návrhy udalostí</button>
+      </div>
+      <!-- NAVRHY UDALOSTI -->
+      <div id="suggestions-modal" class="modal hidden">
+         <div class="modal-card suggestions-card">
+            <div class="suggestions-heading">
+               <div class="title">NÁVRHY UDALOSTÍ</div>
+               <button id="close-suggestions-btn" class="secondary-btn" type="button">Zavrieť</button>
+            </div>
+            <form id="suggestion-form" class="auth-form">
+               <input id="suggestion-title" type="text" maxlength="191" placeholder="Názov návrhu" required>
+               <label class="suggestion-date-label" for="suggestion-event-date">Kedy sa má udalosť konať?</label>
+               <input id="suggestion-event-date" type="date" required>
+               <textarea id="suggestion-description" rows="3" maxlength="5000" placeholder="Opíšte svoj návrh" required></textarea>
+               <button id="submit-suggestion-btn" type="submit">Odoslať návrh</button>
+               <p id="suggestion-message" class="form-message" aria-live="polite"></p>
+            </form>
+            <div id="suggestions-list" class="suggestions-list"></div>
+         </div>
+      </div>
       <!-- SETTINGS -->
       <div id="settings-modal" class="modal hidden">
          <div class="modal-card">
-            <div class="title" style="font-size:24px">
-               NASTAVENIA
+            <div class="title" style="font-size:24px;margin-bottom:4px">
+               PROFIL
             </div>
-            <label>
-            SFX:
-            <input 
-               id="sfx-toggle"
-               type="checkbox"
-               checked>
-            </label>
-            <h3>
-               Theme
-            </h3>
-            <input
-               id="theme-picker"
-               type="color"
-               value="#ff2038">
+            <div class="profile-editor">
+               <img id="settings-profile-preview" src="assets/no_pfp.png" alt="Profilová fotka">
+               <input id="profile-name-input" type="text" maxlength="100" placeholder="Meno" aria-label="Meno">
+               <input id="profile-picture-input" class="hidden" type="file" accept="image/*">
+               <button id="choose-profile-picture-btn" type="button" class="secondary-btn">Zmeniť profilovú fotku</button>
+               <button id="save-profile-btn" type="button">Uložiť profil</button>
+               <p id="profile-form-message" class="form-message" aria-live="polite"></p>
+            </div>
             <button id="logout-btn">
             Odhlásiť sa
             </button>
