@@ -69,34 +69,26 @@
       <!-- KALENDÁR -->
       <div id="events-screen" class="page">
          <div class="menu calendar-menu">
-            <div class="calendar-header">
-               <div class="nav-control-group">
-                  <div id="prev-month-badge" class="event-badge hidden">
-                     0
-                  </div>
-                  <button id="prev-month-btn" class="nav-arrow">
-                  &lt;
-                  </button>
-               </div>
-               <div class="title" id="calendar-month-title">
-                  MESIAC
-               </div>
-               <div class="nav-control-group">
-                  <div id="next-month-badge" class="event-badge hidden">
-                     0
-                  </div>
-                  <button id="next-month-btn" class="nav-arrow">
-                  &gt;
-                  </button>
-               </div>
-            </div>
             <div id="events-loading" class="loading-indicator hidden" role="status" aria-live="polite">
                <span class="loading-spinner" aria-hidden="true"></span>
                <span>Načítavanie eventov...</span>
             </div>
-            <div 
-               id="calendar-grid-target"
-               class="calendar-grid"></div>
+            <div id="calendar-viewport" class="calendar-viewport">
+               <div id="calendar-slide" class="calendar-slide">
+                  <div class="calendar-header">
+                     <div class="nav-control-group">
+                        <div id="prev-month-badge" class="event-badge hidden">0</div>
+                        <button id="prev-month-btn" class="nav-arrow">&lt;</button>
+                     </div>
+                     <div class="title" id="calendar-month-title">MESIAC</div>
+                     <div class="nav-control-group">
+                        <div id="next-month-badge" class="event-badge hidden">0</div>
+                        <button id="next-month-btn" class="nav-arrow">&gt;</button>
+                     </div>
+                  </div>
+                  <div id="calendar-grid-target" class="calendar-grid"></div>
+               </div>
+            </div>
          </div>
       </div>
       <!-- DETAIL EVENTU -->
@@ -175,6 +167,10 @@
                </div>
             </div>
             <p id="suggestion-message" class="form-message" aria-live="polite"></p>
+            <div id="suggestion-refreshing" class="loading-indicator hidden" role="status" aria-live="polite">
+               <span class="loading-spinner" aria-hidden="true"></span>
+               <span>Aktualizujem návrhy...</span>
+            </div>
             <div id="suggestions-list" class="suggestions-list"></div>
          </div>
       </div>

@@ -397,6 +397,66 @@ function generateCalendar() {
     );
 }
 
+let calendarTransitionInProgress = false;
+
+function navigateMonth(direction) {
+    if (calendarTransitionInProgress) return;
+    const viewport = document.getElementById("calendar-viewport");
+    const currentSlide = document.getElementById("calendar-slide");
+    if (!viewport || !currentSlide) {
+        displayMonth += direction;
+        if (displayMonth < 0) {
+            displayMonth = 11;
+            displayYear--;
+        } else if (displayMonth > 11) {
+            displayMonth = 0;
+            displayYear++;
+        }
+        generateCalendar();
+        return;
+    }
+
+    calendarTransitionInProgress = true;
+    const previousButton = document.getElementById("prev-month-btn");
+    const nextButton = document.getElementById("next-month-btn");
+    previousButton.disabled = true;
+    nextButton.disabled = true;
+
+    const outgoingSlide = currentSlide.cloneNode(true);
+    outgoingSlide.removeAttribute("id");
+    outgoingSlide.querySelectorAll("[id]").forEach(element => element.removeAttribute("id"));
+    outgoingSlide.classList.add("calendar-slide-overlay");
+    viewport.appendChild(outgoingSlide);
+
+    const enterClass = direction > 0 ? "calendar-enter-from-right" : "calendar-enter-from-left";
+    currentSlide.classList.add(enterClass);
+    void currentSlide.offsetWidth;
+
+    displayMonth += direction;
+    if (displayMonth < 0) {
+        displayMonth = 11;
+        displayYear--;
+    } else if (displayMonth > 11) {
+        displayMonth = 0;
+        displayYear++;
+    }
+    generateCalendar();
+
+    currentSlide.classList.add("calendar-slide-animating");
+    outgoingSlide.classList.add("calendar-slide-animating");
+    requestAnimationFrame(() => {
+        currentSlide.classList.remove(enterClass);
+        outgoingSlide.classList.add(direction > 0 ? "calendar-exit-to-left" : "calendar-exit-to-right");
+    });
+    setTimeout(() => {
+        outgoingSlide.remove();
+        currentSlide.classList.remove("calendar-slide-animating");
+        previousButton.disabled = false;
+        nextButton.disabled = false;
+        calendarTransitionInProgress = false;
+    }, 450);
+}
+
 // ===============================
 // EVENT INFO & DELETION WITH ANIMATION
 // ===============================
@@ -612,7 +672,7 @@ function renderSuggestions(suggestions) {
             try {
                 await callApi(`/api/suggestions/${button.dataset.suggestionId}`, null, "DELETE");
                 card.classList.add("deleting");
-                setTimeout(loadSuggestions, 250);
+                setTimeout(() => loadSuggestions(true), 250);
             } catch (error) {
                 document.getElementById("suggestion-message").innerText = error.message;
                 button.disabled = false;
@@ -627,7 +687,7 @@ function renderSuggestions(suggestions) {
                 await callApi(`/api/suggestions/${button.dataset.suggestionId}/vote`, {
                     vote: Number(button.dataset.vote)
                 }, "PUT");
-                await loadSuggestions();
+                await loadSuggestions(true);
             } catch (error) {
                 document.getElementById("suggestion-message").innerText = error.message;
                 container.querySelectorAll(".suggestion-vote-btn").forEach(item => item.disabled = false);
@@ -636,14 +696,25 @@ function renderSuggestions(suggestions) {
     });
 }
 
-async function loadSuggestions() {
+async function loadSuggestions(preserveContent = false) {
     const container = document.getElementById("suggestions-list");
-    container.innerHTML = '<div class="loading-indicator" role="status" aria-live="polite"><span class="loading-spinner" aria-hidden="true"></span><span>Načítavam návrhy...</span></div>';
+    const refreshing = document.getElementById("suggestion-refreshing");
+    if (preserveContent) {
+        refreshing.classList.remove("hidden");
+    } else {
+        container.innerHTML = '<div class="loading-indicator" role="status" aria-live="polite"><span class="loading-spinner" aria-hidden="true"></span><span>Načítavam návrhy...</span></div>';
+    }
     try {
         const result = await callApi("/api/suggestions", null, "GET");
         renderSuggestions(result.suggestions || []);
     } catch (error) {
-        container.innerHTML = `<p class="suggestions-empty">${escapeHtml(error.message)}</p>`;
+        if (preserveContent) {
+            document.getElementById("suggestion-message").innerText = error.message;
+        } else {
+            container.innerHTML = `<p class="suggestions-empty">${escapeHtml(error.message)}</p>`;
+        }
+    } finally {
+        if (preserveContent) refreshing.classList.add("hidden");
     }
 }
 
@@ -693,7 +764,7 @@ document.getElementById("suggestion-form").onsubmit = async event => {
         document.getElementById("suggestion-form").reset();
         closeSuggestionForm();
         message.innerText = "Návrh bol pridaný.";
-        await loadSuggestions();
+        await loadSuggestions(true);
     } catch (error) {
         message.innerText = error.message;
     } finally {
@@ -705,21 +776,11 @@ document.getElementById("suggestion-form").onsubmit = async event => {
 // MONTH BUTTONS
 // ===============================
 document.getElementById("prev-month-btn").onclick = () => {
-    displayMonth--;
-    if (displayMonth < 0) {
-        displayMonth = 11;
-        displayYear--;
-    }
-    generateCalendar();
+    navigateMonth(-1);
 };
 
 document.getElementById("next-month-btn").onclick = () => {
-    displayMonth++;
-    if (displayMonth > 11) {
-        displayMonth = 0;
-        displayYear++;
-    }
-    generateCalendar();
+    navigateMonth(1);
 };
 
 // ===============================

@@ -106,6 +106,50 @@ body {
     padding: clamp(18px, 4vw, 30px);
 }
 
+.calendar-viewport {
+    position: relative;
+    display: grid;
+    width: 100%;
+    overflow: hidden;
+}
+
+.calendar-slide {
+    grid-area: 1 / 1;
+    width: 100%;
+    min-width: 0;
+}
+
+.calendar-slide-overlay {
+    z-index: 2;
+    pointer-events: none;
+}
+
+.calendar-slide-animating {
+    transition: transform 420ms cubic-bezier(0.22, 0.75, 0.25, 1);
+}
+
+.calendar-enter-from-right {
+    transform: translateX(105%);
+}
+
+.calendar-enter-from-left {
+    transform: translateX(-105%);
+}
+
+.calendar-exit-to-left {
+    transform: translateX(-105%);
+}
+
+.calendar-exit-to-right {
+    transform: translateX(105%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .calendar-slide-animating {
+        transition-duration: 1ms;
+    }
+}
+
 /* Header Alignment Layout */
 .calendar-header {
     display: flex;
@@ -566,6 +610,12 @@ button:hover {
     background: #58000b;
 }
 
+.event-attendance button:hover,
+.event-attendance button.selected:hover {
+    color: #fff;
+    background: #64000d;
+}
+
 .event-attendance button:disabled,
 .suggestion-vote-btn:disabled {
     opacity: 0.65;
@@ -850,6 +900,12 @@ button:hover {
     background: #58000b;
 }
 
+.suggestion-vote-btn:hover,
+.suggestion-vote-btn.selected:hover {
+    color: #fff;
+    background: #64000d;
+}
+
 .suggestion-vote-btn img {
     width: 19px;
     height: 19px;
@@ -907,4 +963,11 @@ button:hover {
     .event-attendance {
         grid-template-columns: 1fr;
     }
+}
+
+.suggestion-refresh-indicator {
+    min-height: 34px;
+    margin: 8px 0 0;
+    justify-content: flex-start;
+    font-size: 13px;
 }
