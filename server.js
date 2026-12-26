@@ -38,6 +38,12 @@ const db = mysql.createPool({
   password: process.env.DB_PASSWORD,  
   database: process.env.DB_NAME,  
   port: Number(process.env.DB_PORT || 3306),
+  ...(process.env.DB_SSL === 'true' ? {
+    ssl: {
+      minVersion: 'TLSv1.2',
+      rejectUnauthorized: true
+    }
+  } : {}),
   waitForConnections: true,
   connectionLimit: 10,
   dateStrings: true
@@ -367,13 +373,15 @@ app.post('/api/account/delete', async (req, res) => {
 
   try {
     const [rows] = await db.promise().execute(
-      'SELECT password_hash FROM users WHERE email = ? LIMIT 1',
+      'SELECT id, password_hash FROM users WHERE email = ? LIMIT 1',
       [email]
     );
     if (!rows.length || !(await verifyPassword(password, rows[0].password_hash))) {
       return res.status(401).json({ success: false, error: 'Nesprávny e-mail alebo heslo.' });
     }
-    await db.promise().execute('DELETE FROM users WHERE email = ?', [email]);
+    await db.promise().execute('DELETE FROM event_votes WHERE user_id = ?', [rows[0].id]);
+    await db.promise().execute('DELETE FROM suggestion_votes WHERE user_id = ?', [rows[0].id]);
+    await db.promise().execute('DELETE FROM users WHERE id = ?', [rows[0].id]);
     res.json({ success: true });
   } catch (error) {
     console.error('Account deletion failed:', error.message);
@@ -594,6 +602,7 @@ app.delete('/api/suggestions/:id', requireAuth, async (req, res) => {
     if (rows[0].author_email.toLowerCase() !== req.authUser.email.toLowerCase() && !req.authUser.isAdmin) {
       return res.status(403).json({ success: false, error: 'Tento návrh môže odstrániť iba jeho autor alebo správca.' });
     }
+    await db.promise().execute('DELETE FROM suggestion_votes WHERE suggestion_id = ?', [suggestionId]);
     await db.promise().execute('DELETE FROM suggestions WHERE id = ?', [suggestionId]);
     res.json({ success: true });
   } catch (error) {
@@ -653,6 +662,7 @@ app.delete('/api/events/:id', requireAuth, async (req, res) => {
     if (rows[0].owner_email.toLowerCase() !== req.authUser.email.toLowerCase() && !req.authUser.isAdmin) {
       return res.status(403).json({ success: false, error: 'Túto udalosť môže odstrániť iba jej autor alebo správca.' });
     }
+    await db.promise().execute('DELETE FROM event_votes WHERE event_id = ?', [eventId]);
     await db.promise().execute('DELETE FROM events WHERE id = ?', [eventId]);
     res.json({ success: true });
   } catch (error) {

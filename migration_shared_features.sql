@@ -14,9 +14,7 @@ CREATE TABLE IF NOT EXISTS event_votes (
     can_attend TINYINT(1) NOT NULL,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (event_id, user_id),
-    KEY event_votes_user_index (user_id),
-    CONSTRAINT event_votes_event_fk FOREIGN KEY (event_id) REFERENCES events (id) ON DELETE CASCADE,
-    CONSTRAINT event_votes_user_fk FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+    KEY event_votes_user_index (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS suggestions (
@@ -40,7 +38,5 @@ CREATE TABLE IF NOT EXISTS suggestion_votes (
     vote TINYINT NOT NULL,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (suggestion_id, user_id),
-    KEY suggestion_votes_user_index (user_id),
-    CONSTRAINT suggestion_votes_suggestion_fk FOREIGN KEY (suggestion_id) REFERENCES suggestions (id) ON DELETE CASCADE,
-    CONSTRAINT suggestion_votes_user_fk FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+    KEY suggestion_votes_user_index (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -1,31 +1,49 @@
-# FreeSQLDatabase Account Setup
+# TiDB Cloud Starter Setup
 
-## Apply the database schema
+## Create the database
 
-Because your database already has `users` and `events`, run `migration_shared_features.sql` **once** in the FreeSQLDatabase phpMyAdmin **SQL** tab. It adds shared profile photos and attendance counters, and creates `event_votes`, `suggestions`, and `suggestion_votes`. The vote tables use numeric user IDs to fit older MySQL 767-byte index limits and enforce one current vote per user.
+Create a **MySQL-compatible TiDB Cloud Starter** instance. In the TiDB console, open the instance's **Connect** dialog and choose a public connection. Copy the hostname, port, username, and generated password exactly as shown. Starter usernames include an instance/account prefix; don't shorten them.
 
-For a brand-new database, run `schema.sql` instead; it creates all five tables. Do not run the migration repeatedly, because its `ALTER TABLE` statements are intentionally one-time operations.
+TiDB Cloud Starter provides the `test` database in its standard connection setup. Select `test` in TiDB SQL Editor (or run `USE test;`), then run the complete contents of `schema.sql`. Set Render's `DB_NAME` to `test`. The FreeSQLDatabase instance has expired, so this is a fresh database: use `schema.sql`, not `migration_shared_features.sql`. Existing account and event rows from the expired host cannot be recovered unless you previously exported them.
 
-Passwords remain server-side scrypt hashes. Profile photos are center-cropped and resized in the browser to 256 × 256 JPEG before upload, then stored in the user's database record. Event attendance counters are stored in `events` and maintained transactionally with each user's vote. Suggestions include their author, creation time, target event date, and vote totals.
+The vote tables intentionally use indexes without SQL foreign-key constraints. This avoids requiring the TiDB application user to have the `REFERENCES` privilege; the backend validates records and explicitly deletes related vote rows when an account, event, or suggestion is deleted. If an earlier run stopped with a `REFERENCES command denied` error, rerun the updated `schema.sql`; its `CREATE TABLE IF NOT EXISTS` statements will keep already-created tables and create the remaining ones.
 
-## Configure the Node server
+If TiDB reports `CREATE command denied`, the SQL Editor is connected as a user without database DDL permission. Check the selected database and account with `SELECT DATABASE(), CURRENT_USER();` and inspect permissions with `SHOW GRANTS;`. Sign in/connect with the TiDB instance owner/admin account, or have that administrator grant the application account the needed permissions (replace the username if the error shows a different one):
 
-Add these values to the existing `.env` file in the project root using the connection details from FreeSQLDatabase. Keep the existing Google Apps Script settings too:
-
-```env
-DB_HOST=the-hostname-from-your-database-panel
-DB_PORT=3306
-DB_USER=the-database-username
-DB_PASSWORD=the-database-password
-DB_NAME=the-database-name
+```sql
+GRANT CREATE, ALTER, INDEX, SELECT, INSERT, UPDATE, DELETE ON `test`.*
+TO 'b7XRA5yUQC2PqQk.gamer._3MvuDp1R'@'%';
 ```
 
-Do not commit `.env`. `.env.example` is only a template. Restart `node server.js` after changing the file.
+Then rerun `schema.sql`. Do not grant privileges globally; scope them to the `test` database.
 
-Signup sends a verification code first. The second submission verifies that code, hashes the password server-side with scrypt, and inserts the account into MySQL. Login checks the stored hash and returns a signed, seven-day session token. After deploying this version, users need to sign in again to obtain a token.
+## Configure Render
 
-Events are loaded from MySQL after login. Each account can set one attendance response per event and change it later. Event authors and admins can delete events. Suggestions are shared with signed-in users; each user can switch between thumbs up and thumbs down, with totals saved in MySQL.
+In Render → your Eventy service → **Environment**, replace the old `DB_*` values with the TiDB connection details:
 
-For a public site, deploy `server.js` to a Node host and set all `.env` values in that host's environment settings. Set `window.EVENTY_API_BASE_URL` in `index.html` to the backend's HTTPS URL, and set `FRONTEND_ORIGINS` to the GitHub Pages origin (for example, `https://gamerstudios66.github.io`, without `/eventy`). Set `ADMIN_EMAIL` to the administrator account's email. A separate random `SESSION_SECRET` is recommended; if omitted, the server derives a session-signing key from `GOOGLE_APPS_SCRIPT_SECRET`. All users should sign in again after deployment to refresh their session.
+```env
+DB_HOST=hostname-from-the-TiDB-Connect-dialog
+DB_PORT=4000
+DB_USER=exact-prefixed-username-from-TiDB
+DB_PASSWORD=generated-TiDB-password
+DB_NAME=test
+DB_SSL=true
+```
 
-Do not expose database, Apps Script, or session secrets in frontend files or commit `.env`.
+Use the port shown by TiDB's Connect dialog (Starter commonly uses `4000`; use the displayed value if different). Keep the other Render variables (`GOOGLE_APPS_SCRIPT_URL`, `GOOGLE_APPS_SCRIPT_SECRET`, `SESSION_SECRET`, `ADMIN_EMAIL`, and `FRONTEND_ORIGINS`) unchanged. Save and redeploy Render. For local backend testing, put the same database values in the private project `.env` and restart `node server.js`.
+
+TiDB Cloud Starter public connections require TLS 1.2 or newer. The backend enables verified TLS when `DB_SSL=true`, using the Node.js system trust store; it does not disable certificate verification.
+
+In TiDB Cloud networking settings, allow connections from the Render service's outbound IP range(s). Render outbound ranges depend on the service/plan; use the ranges shown by Render if available. Avoid opening the database to all IPs unless you accept that exposure.
+
+## Free-tier limits
+
+TiDB Cloud Starter currently advertises a $0 monthly allowance. Published limits are 5 GiB row storage, 5 GiB columnar storage, and 50 million request units per eligible instance per month. It is not unlimited or a guarantee of permanent free hosting: pricing and quotas can change, and usage beyond the allowance may be billed. Check TiDB's current pricing and configure available spend controls.
+
+Official references: [Starter connection overview](https://docs.pingcap.com/tidbcloud/connect-to-tidb-cluster-serverless/), [public endpoint and username](https://docs.pingcap.com/tidbcloud/connect-via-standard-connection-serverless/), [TLS requirements](https://docs.pingcap.com/tidbcloud/secure-connections-to-serverless-clusters/), and [TiDB Cloud pricing](https://www.pingcap.com/pricing/).
+
+## What the database stores
+
+`users` stores email, display name, resized profile photo, and a salted scrypt password hash. `events` stores shared events and attendance totals. `event_votes` stores one availability response per user/event. `suggestions` stores public suggestions and totals; `suggestion_votes` stores one current thumbs-up/down vote per user/suggestion.
+
+Do not commit `.env`, or put database, Apps Script, or session secrets in frontend files.
